@@ -50,7 +50,7 @@ h2{margin:0 0 12px}
 <header class="brand"><svg viewBox="0 0 42 38" aria-hidden="true"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</header>
 <form autocomplete="off">
 <h1>Вход в систему</h1>
-<p>Демоверсия. Не вводите настоящий пароль.</p>
+<p>Демоверсия · Используйте тестовые данные</p>
 <label for="login">Логин</label>
 <div class="field"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-2a7.8 6 0 0 1 15 0v2"/></svg><input id="login" placeholder="Введите логин" required autocapitalize="off" spellcheck="false" pattern=".*\S.*"></div>
 <label for="pass">Пароль</label>
@@ -72,14 +72,19 @@ $('#eye').onclick=e=>{
  e.currentTarget.setAttribute('aria-label',visible?'Скрыть пароль':'Показать пароль');
  $('#slash').setAttribute('visibility',visible?'visible':'hidden')
 };
-$('#forgot').onclick=()=>info('Забыли пароль?','Обратитесь к администратору магазина для сброса пароля. Сам пароль сообщать не нужно.');
+$('#forgot').onclick=()=>info('Забыли пароль?','Для демодоступа обратитесь к владельцу макета.');
 $('#help').onclick=()=>info('Помощь со входом','Это макет. Используйте вымышленные данные. Если выбрать «Запомнить логин», на этом устройстве сохранится только логин.');
 try{login.value=localStorage.getItem('niksar-demo-login')||'';remember.checked=!!login.value}catch{}
 remember.onchange=()=>{if(!remember.checked)try{localStorage.removeItem('niksar-demo-login')}catch{}};
-$('form').onsubmit=e=>{
- e.preventDefault();pass.value='';
+$('form').onsubmit=async e=>{
+ e.preventDefault();
+ const input=new TextEncoder().encode(login.value.trim()+'|'+pass.value);
+ const digest=await crypto.subtle.digest('SHA-256',input);
+ const valid=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')==='8b1d429d8a14739a736fa6a7ec2dd03f2a8d9a72b702ae5f2c63f38b58e5ecc4';
+ pass.value='';
+ if(!valid)return info('Не удалось войти','Проверьте тестовый логин и пароль.');
  try{if(remember.checked)localStorage.setItem('niksar-demo-login',login.value.trim())}catch{}
- info('Демонстрационный режим','Вход пока не подключён к серверу. Пароль очищен, данные никуда не отправлены.')
+ sessionStorage.setItem('niksar-demo','1');location.href='dashboard.html'
 };
 function clock(){$('time').textContent=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})}
 clock();setInterval(clock,10000)
