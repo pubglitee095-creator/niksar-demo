@@ -124,3 +124,23 @@ p{color:var(--sub);line-height:1.6}
 #cart span{min-width:0;overflow-wrap:anywhere}
 #cart .inline{margin-bottom:8px}
 dialog p+button.primary,.pair+button.primary{margin-top:12px}
+dialog:has(.checkout){width:min(820px,96%)}
+.checkout{display:grid;grid-template-columns:1.1fr 1fr;gap:26px}
+.checkout section{display:flex;flex-direction:column;min-width:0;gap:13px}
+.checkout section+section{padding-left:24px;border-left:1px solid var(--line)}
+.discountRow{display:grid;grid-template-columns:1fr 88px;gap:10px}
+.checkout textarea{resize:vertical;min-height:60px;font:inherit;color:inherit;padding:10px 13px;border-radius:10px;border:1px solid #dfe5ee}
+.checkout button:disabled{opacity:.55;cursor:default}
+.summary{background:#f4f7ff;border-radius:12px;padding:12px 16px}
+.summary strong{font-size:22px;margin:6px 0 0}
+#amounts div{display:flex;justify-content:space-between;color:#506481;font-size:13px;line-height:1.8}
+.comment{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}
+.comment em{margin-bottom:5px}
+@media(max-width:680px){.checkout{grid-template-columns:1fr;gap:16px}.checkout section+section{border:0;padding:0}.checkout input,.checkout select,.checkout textarea{font-size:16px}}
+@media(min-width:681px) and (max-height:800px){
+ dialog:has(.checkout){max-height:96dvh;padding:16px 22px}
+ dialog:has(.checkout) .bar{padding-bottom:8px}
+ .checkout section{gap:9px}
+ .checkout select,.checkout input{min-height:38px}
+ .checkout textarea{min-height:48px;height:48px}
+}

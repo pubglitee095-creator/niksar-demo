@@ -83,7 +83,7 @@ function dashboard(){
  let breakdown='<article class="breakdown"><h2>Способы оплаты</h2><div class="ring" style="background:conic-gradient('+(start?ring:'#e6eaf2')+')"><div><strong>'+curr.length+'</strong><em>Продажи</em></div></div>'+parts.map((v,i)=>'<div class="part"><i style="background:'+colors[i]+'"></i>'+pay[i]+'<b>'+rub(v)+'</b></div>').join('')+'</article>';
  $('#body').innerHTML='<div class="cards">'+cards+'</div><div class="graphs">'+chart+breakdown+'</div><article class="panel"><div class="bar"><h2>'+(page==='home'?'Последние заказы':'Продажи по товарам')+'</h2>'+btn(page==='home'?'nav:orders':'export',page==='home'?'Все заказы →':'Скачать CSV','','link')+'</div><div id="grid"></div></article>';
  if(page==='home'){columns=['Заказ','Дата','Клиент','Статус','Оплата','Сумма'];rows=db.orders.slice(0,6).map(orderRow)}
- else{columns=['Товар','Количество','Выручка','Валовая прибыль'];rows=db.products.map(p=>{const a=curr.flatMap(o=>o.items).filter(i=>i.product===p.id);return row('products',p,[p.name,sum(a,i=>i.qty),rub(sum(a,i=>i.qty*i.price)),rub(sum(a,i=>i.qty*(i.price-i.cost)))])}).sort((a,b)=>b.cells[1]-a.cells[1])}
+ else{columns=['Товар','Количество','Выручка','Валовая прибыль'];rows=db.products.map(p=>{const a=curr.flatMap(o=>o.items).filter(i=>i.product===p.id);return row('products',p,[p.name,sum(a,i=>i.qty),rub(sum(a,i=>i.qty*i.price-(i.lineDiscount||0))),rub(sum(a,i=>i.qty*(i.price-i.cost)-(i.lineDiscount||0)))])}).sort((a,b)=>b.cells[1]-a.cells[1])}
  grid()
 }
 function row(k,o,cells,tag=''){return {k,id:o.id,cells,tag}}
@@ -179,21 +179,79 @@ function edit(k,id){
 }
 function checkout(k){
  cart=[];
- modal(createNames[k],field('client','Клиент','',db.clients.filter(c=>c.type!=='Архив'))+field('seller','Продавец','',db.team)+field('wh','Склад','',locations)+field('product','Товар','',db.products)+picker()+btn('cart','Добавить','plus','outline')+'<div id="cart"></div>'+field('payment','Оплата','',pay)+(k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+'<strong id="total"></strong>',a=>{
- if(!cart.length)return error('Добавьте товар в заказ');
- let o={client:+a.client,seller:+a.seller,wh:$('dialog [name=wh]').value,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),total:sum(cart,i=>i.qty*i.price)};
- if(o.status==='В работе')for(const i of o.items)delete i.codes;
- if(!changeStock(o,1))return error('Недостаточно товара на выбранном складе');
- add('orders',o);persist('Создан заказ № '+o.id)
+ const productFields='<label>Поиск по артикулу или названию<input type="search" id="skuSearch" placeholder="Например, NK-1050" autocomplete="off"></label>'+
+  '<label>Товар<select name="product"></select></label>'+picker()+btn('cart','Добавить','plus','outline');
+ const discountFields='<div class="discountRow"><label>Скидка на чек<input type="number" id="discount" min="0" step="1" placeholder="0" inputmode="decimal"></label>'+
+  '<label>Единица<select id="discountType"><option>₽</option><option>%</option></select></label></div>'+
+  '<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label>'+
+  '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
+ modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад','',locations)+productFields+'<div id="cart"></div></section>'+
+  '<section>'+field('client','Клиент','',db.clients.filter(c=>c.type!=='Архив'))+field('seller','Продавец','',db.team)+field('payment','Оплата','',pay)+
+  (k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+discountFields+'</section></div>',a=>{
+  if(!cart.length)return error('Добавьте товар в заказ');
+  const bill=calculateBill();
+  if(!bill)return error('Проверьте размер скидки');
+  let o={client:+a.client,seller:+a.seller,wh:$('dialog [name=wh]').value,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),comment:a.comment,...bill};
+  if(o.status==='В работе')for(const i of o.items)delete i.codes;
+  if(!changeStock(o,1))return error('Недостаточно товара на выбранном складе');
+  add('orders',o);persist('Создан заказ № '+o.id)
  },'Оформить');
- bindPicker();
+ const search=$('#skuSearch'),select=$('dialog [name=product]');
+ search.oninput=()=>{
+  const q=search.value.trim().toLowerCase();
+  const matches=db.products.filter(p=>(p.sku+' '+p.name).toLowerCase().includes(q));
+  const exact=matches.find(p=>p.sku.toLowerCase()===q);
+  select.innerHTML=options(matches.map(p=>({id:p.id,name:p.sku+' · '+p.name+' · '+rub(p.price)})),exact?.id)||'<option value="">Ничего не найдено</option>';
+  select.disabled=!matches.length;
+  $('dialog [data-a=cart]').disabled=select.disabled;
+  refreshPicker()
+ };
+ search.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();if(!select.disabled)adjustCart(select.value,1,+$('#pick').value)}
+ };
+ search.oninput();bindPicker();
  if(k==='orders')$('#cart').insertAdjacentHTML('afterend','<em>Чтобы закрепить коды, выберите «Резерв». Для заказа «В работе» коды назначаются при завершении.</em>');
- $('dialog [name=client]').onchange=renderCart;renderCart()
+ $('dialog [name=client]').onchange=renderCart;
+ $('#discount').oninput=calculateBill;
+ $('#discountType').onchange=()=>{ $('#discount').step=$('#discountType').value==='%'?'0.01':'1';calculateBill() };
+ renderCart()
+}
+function calculateBill(){
+ const input=$('#discount'),unit=$('#discountType').value,value=Number(input.value);
+ const gross=sum(cart,i=>find('products',i.product).price*i.qty);
+ const subtotal=sum(cart,i=>i.qty*i.price);
+ const clientDiscount=gross-subtotal;
+ const discount=unit==='%'?Math.round(subtotal*Math.round(value*100)/10000):value;
+ input.max=unit==='%'?100:subtotal;
+ const invalid=!input.validity.valid;
+ const amounts=$('#amounts');
+ amounts.textContent='';
+ for(const [label,amount] of [['Сумма',gross],['Скидка клиента',-clientDiscount],['Скидка на чек',-discount]]){
+  if(label!=='Сумма'&&(!amount||invalid))continue;
+  const line=document.createElement('div');line.textContent=label;
+  const b=document.createElement('b');b.textContent=rub(amount);line.append(b);amounts.append(line)
+ }
+ if(invalid){
+  $('#total').textContent='Итого —';
+  const warning=document.createElement('p');warning.className='error';
+  warning.textContent=unit==='%'?'Укажите от 0 до 100%, до двух знаков после запятой.':'Укажите целую сумму от 0 до '+rub(subtotal)+'.';
+  amounts.append(warning);return null
+ }
+ // Allocate whole rubles cumulatively so product reports match the receipt exactly.
+ let running=0,allocated=0;
+ for(const i of cart){
+  running+=i.qty*i.price;
+  const target=subtotal?Math.round(discount*running/subtotal):0;
+  i.lineDiscount=target-allocated;allocated=target
+ }
+ const total=subtotal-discount;
+ $('#total').textContent='Итого '+rub(total);
+ return {total,discount,discountUnit:unit,discountValue:value,clientDiscount}
 }
 function renderCart(){
  let client=find('clients',$('dialog [name=client]').value);
- $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
- $('#total').textContent='Итого '+rub(sum(cart,i=>i.qty*i.price))
+ $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(p.sku)+' · '+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
+ calculateBill()
 }
 // Each physical copy has one immutable number. Only available copies live in bins.
 function issue(count){
@@ -245,6 +303,7 @@ function picker(){
 }
 function refreshPicker(){
  const p=find('products',$('dialog [name=product]').value);
+ if(!p){$('#pick').innerHTML='<option value="">—</option>';return}
  const wh=$('dialog [name=wh],dialog [name=from]').value;
  const used=cart.find(x=>x.product===p.id)?.codes||[];
  const codes=p.bins[stockKey(wh)].filter(c=>!used.includes(c));
@@ -290,7 +349,9 @@ function details(k,id){
  const o=find(k,id),pair=(a,b)=>'<div class="pair"><em>'+esc(a)+'</em><b>'+esc(b)+'</b></div>';
  let html='',actions='';
  if(k==='orders'){
- html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair(nameOf('products',i.product)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+pair('Итого',rub(o.total));
+ html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair(nameOf('products',i.product)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+(o.clientDiscount?pair('Скидка клиента (учтена в ценах)',rub(o.clientDiscount)):'')+
+ (o.discount?pair('Скидка на чек'+(o.discountUnit==='%'?' · '+o.discountValue+'%':''),rub(-o.discount)):'')+
+ pair('Итого',rub(o.total))+(o.comment?'<div class="comment"><em>Комментарий</em>'+esc(o.comment)+'</div>':'');
  if(can(k)&&!done(o)&&o.status!==statuses[3])actions=btn('complete:'+id,'Завершить','check','primary')+btn('cancel:'+id,'Отменить заказ','','outline');
  actions+=btn('print','Печать','printer','outline')
  }else{
