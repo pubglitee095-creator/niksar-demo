@@ -152,3 +152,8 @@ dialog:has(.checkout){width:min(820px,96%)}
 .customer .link{padding:0 3px}
 #customName[hidden]{display:none}
 @media(max-width:580px){#quickClient{display:grid;grid-template-columns:1fr}.entry{padding:15px}#clientName{font-size:16px}}
+#pickers{display:grid;gap:10px;min-width:0}
+.rowActions{display:flex;align-items:center;gap:6px}
+.rowActions .link{gap:4px}
+.rowActions .link svg{width:15px}
+#cart .inline{border-top:1px solid var(--line);padding-top:8px}

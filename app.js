@@ -133,7 +133,7 @@ function grid(){
  if(sort>=0)visible.sort((a,b)=>{let x=a.cells[sort],y=b.cells[sort];return dir*(String(x).endsWith('₽')?num(x)-num(y):String(x).localeCompare(String(y),'ru',{numeric:true}))});
  if(offset>=visible.length)offset=0;
  let foot=['home','reports'].includes(page)?'':'<div class="bar foot">Записей '+visible.length+' '+(['sales','orders','debts','cash','bank','supply'].includes(page)?' · '+rub(sum(visible,r=>(r.tag==='Расход'?-1:1)*num(r.cells[columns.indexOf(page==='debts'?'Долг':'Сумма')]))):'')+'<div class="spacer"></div>'+(offset?btn('prev','Назад'):'')+(visible.length>12?(offset/12+1)+' / '+Math.ceil(visible.length/12):'')+(visible.length>offset+12?btn('next','Далее'):'')+'</div>';
- $('#grid').innerHTML='<div class="scroll"><table><thead><tr>'+columns.map((t,i)=>'<th>'+btn('sort:'+i,t+(sort===i?(dir===1?' ↑':' ↓'):''))+'</th>').join('')+'<th></th></tr></thead><tbody>'+visible.slice(offset,offset+12).map(r=>'<tr data-a="show:'+r.k+':'+r.id+'">'+r.cells.map((v,i)=>'<td>'+(r.tag&&v===r.tag?badge(v):/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):esc(v))+'</td>').join('')+'<td>'+btn('show:'+r.k+':'+r.id,'Подробнее','chevron-right','icon')+'</td></tr>').join('')+'</tbody></table></div>'+(visible.length?'':'<p class="empty">Ничего не найдено</p>')+foot
+ $('#grid').innerHTML='<div class="scroll"><table><thead><tr>'+columns.map((t,i)=>'<th>'+btn('sort:'+i,t+(sort===i?(dir===1?' ↑':' ↓'):''))+'</th>').join('')+'<th></th></tr></thead><tbody>'+visible.slice(offset,offset+12).map(r=>'<tr data-a="show:'+r.k+':'+r.id+'">'+r.cells.map((v,i)=>'<td>'+(r.tag&&v===r.tag?badge(v):/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):esc(v))+'</td>').join('')+'<td><div class="rowActions">'+(page==='sales'?btn('xlsx:'+r.id,'Excel','download','link'):'')+btn('show:'+r.k+':'+r.id,'Подробнее','chevron-right','icon')+'</div></td></tr>').join('')+'</tbody></table></div>'+(visible.length?'':'<p class="empty">Ничего не найдено</p>')+foot
 }
 function options(arr,v){return arr.map(x=>{let id=x.id??x;return '<option value="'+esc(id)+'" '+(String(id)===String(v)?'selected':'')+'>'+esc(x.name??x)+'</option>'}).join('')}
 function field(n,t,v='',type='text',extra=''){
@@ -222,13 +222,13 @@ function checkout(k){
   '<label>Единица<select id="discountType"><option>₽</option><option>%</option></select></label></div>'+
   '<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label>'+
   '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
- modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад','',locations)+productFields+'<div id="cart"></div></section>'+
+ modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад для добавления','',[...locations,'Оба склада'])+productFields+'<div id="cart"></div></section>'+
   '<section>'+clientSelector()+field('seller','Продавец','',db.team)+field('payment','Оплата','',pay)+
   (k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+discountFields+'</section></div>',a=>{
   if(!cart.length)return error('Добавьте товар в заказ');
   const bill=calculateBill();
   if(!bill)return error('Проверьте размер скидки');
-  let o={client:+a.client,seller:+a.seller,wh:$('dialog [name=wh]').value,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),comment:a.comment,...bill};
+  let o={client:+a.client,seller:+a.seller,wh:[...new Set(cart.map(i=>i.wh))].join(', '),status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i,sku:find('products',i.product).sku,name:nameOf('products',i.product)})),comment:a.comment,...bill};
   if(o.status==='В работе')for(const i of o.items)delete i.codes;
   if(!changeStock(o,1))return error('Недостаточно товара на выбранном складе');
   if(a.newClient)o.client=quickClient(a.newClient).id;
@@ -245,7 +245,7 @@ function checkout(k){
   refreshPicker()
  };
  search.onkeydown=e=>{
-  if(e.key==='Enter'){e.preventDefault();if(!select.disabled)adjustCart(select.value,1,+$('#pick').value)}
+  if(e.key==='Enter'){e.preventDefault();if(!select.disabled)addSelected()}
  };
  search.oninput();bindPicker();
  if(k==='orders')$('#cart').insertAdjacentHTML('afterend','<em>Чтобы закрепить коды, выберите «Резерв». Для заказа «В работе» коды назначаются при завершении.</em>');
@@ -288,7 +288,7 @@ function calculateBill(){
 }
 function renderCart(){
  const select=$('dialog [name=client]');let client=select.disabled?null:find('clients',select.value);
- $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(p.sku)+' · '+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
+ $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(i.wh)+' · '+esc(p.sku)+' · '+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id+':'+locations.indexOf(i.wh),'−')+i.qty+btn('more:'+p.id+':'+locations.indexOf(i.wh),'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
  calculateBill()
 }
 // Each physical copy has one immutable number. Only available copies live in bins.
@@ -319,7 +319,7 @@ function inventory(){
   for(const code of p.bins[stockKey(wh)])list.push({code,p,wh,state:'В наличии'});
  for(const o of db.orders)if(done(o)||o.status===statuses[2])
   for(const item of o.items)for(const code of item.codes)
-   list.push({code,p:find('products',item.product),wh:o.wh,state:done(o)?'Продан':'Резерв',order:o.id});
+   list.push({code,p:find('products',item.product),wh:item.wh||o.wh,state:done(o)?'Продан':'Резерв',order:o.id});
  return list
 }
 function unitCard(code){
@@ -337,15 +337,25 @@ function chips(codes){
  return '<div class="chips">'+codes.map(code=>btn('unit:'+code,String(code))).join('')+'</div>'
 }
 function picker(){
- return '<label>Код экземпляра<select id="pick"></select></label>'
+ return '<div id="pickers"></div>'
+}
+function chosenLocations(){
+ const choice=$('dialog [name=wh],dialog [name=from]').value;
+ return choice==='Оба склада'?locations:[choice]
+}
+function available(p,wh){
+ const used=cart.find(x=>x.product===p.id&&x.wh===wh)?.codes||[];
+ return p.bins[stockKey(wh)].filter(c=>!used.includes(c))
 }
 function refreshPicker(){
  const p=find('products',$('dialog [name=product]').value);
- if(!p){$('#pick').innerHTML='<option value="">—</option>';return}
- const wh=$('dialog [name=wh],dialog [name=from]').value;
- const used=cart.find(x=>x.product===p.id)?.codes||[];
- const codes=p.bins[stockKey(wh)].filter(c=>!used.includes(c));
- $('#pick').innerHTML='<option value="">'+(codes.length?'Автовыбор · доступно '+codes.length:'Нет в наличии')+'</option>'+options(codes)
+ const warehouses=chosenLocations();
+ $('#pickers').innerHTML=warehouses.map((wh,j)=>{
+  const codes=p?available(p,wh):[];
+  return '<label>'+wh+' · код экземпляра<select id="'+(j?'secondPick':'pick')+'"><option value="">'+(codes.length?'Автовыбор · доступно '+codes.length:'Нет в наличии')+'</option>'+options(codes)+'</select></label>'
+ }).join('');
+ const button=$('dialog [data-a=cart]');
+ if(button)button.innerHTML=ico('plus')+(warehouses.length>1?'Добавить по 1 с каждого склада':'Добавить')
 }
 function bindPicker(){
  const wh=$('dialog [name=wh],dialog [name=from]');
@@ -353,44 +363,52 @@ function bindPicker(){
  wh.onchange=refreshPicker;
  refreshPicker()
 }
-function adjustCart(product,delta,selected){
- const p=find('products',product),wh=$('dialog [name=wh]');
- let item=cart.find(x=>x.product===p.id);
+function addSelected(){
+ const p=find('products',$('dialog [name=product]').value);
+ if(!p)return;
+ const picks=chosenLocations().map((wh,j)=>({wh,code:+$(j?'#secondPick':'#pick').value||available(p,wh)[0]}));
+ const missing=picks.find(x=>!x.code);
+ if(missing)return error('Нет свободных экземпляров · '+missing.wh);
+ for(const x of picks)adjustCart(p.id,1,x.code,x.wh)
+}
+function adjustCart(product,delta,selected,wh=$('dialog [name=wh]').value){
+ const p=find('products',product);
+ let item=cart.find(x=>x.product===p.id&&x.wh===wh);
  if(delta>0){
-  const code=selected||p.bins[stockKey(wh.value)].find(c=>!item?.codes.includes(c));
-  if(!code||item?.codes.includes(code))return error('Нет свободных экземпляров на этом складе');
-  if(!item){item={product:p.id,qty:0,codes:[],cost:p.cost};cart.push(item)}
+  const codes=available(p,wh),code=selected||codes[0];
+  if(!codes.includes(code))return error('Нет свободных экземпляров · '+wh);
+  if(!item){item={product:p.id,wh,qty:0,codes:[],cost:p.cost};cart.push(item)}
   item.codes.push(code)
  }else item.codes.pop();
  item.qty=item.codes.length;
  cart=cart.filter(x=>x.qty);
- wh.disabled=!!cart.length;
  $('.error').textContent='';
  renderCart();refreshPicker()
 }
 function changeStock(o,sign){
  if(![statuses[0],statuses[2]].includes(o.status))return true;
- const key=stockKey(o.wh);
+ const binKey=i=>stockKey(i.wh||o.wh);
  if(sign<0){
-  for(const i of o.items)receive(find('products',i.product),key,i.codes);
+  for(const i of o.items)receive(find('products',i.product),binKey(i),i.codes);
   return true
  }
  for(const i of o.items){
-  const bin=find('products',i.product).bins[key];
+  const bin=find('products',i.product).bins[binKey(i)];
   i.codes??=bin.slice(0,i.qty);
   if(i.codes.length!==i.qty||new Set(i.codes).size!==i.qty||i.codes.some(c=>!bin.includes(c)))return false
  }
- for(const i of o.items)removeCodes(find('products',i.product),key,i.codes);
+ for(const i of o.items)removeCodes(find('products',i.product),binKey(i),i.codes);
  return true
 }
 function details(k,id){
  const o=find(k,id),pair=(a,b)=>'<div class="pair"><em>'+esc(a)+'</em><b>'+esc(b)+'</b></div>';
  let html='',actions='';
  if(k==='orders'){
- html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair(nameOf('products',i.product)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+(o.clientDiscount?pair('Скидка клиента (учтена в ценах)',rub(o.clientDiscount)):'')+
+ html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair((i.name||nameOf('products',i.product))+' · '+(i.wh||o.wh)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+(o.clientDiscount?pair('Скидка клиента (учтена в ценах)',rub(o.clientDiscount)):'')+
  (o.discount?pair('Скидка на чек'+(o.discountUnit==='%'?' · '+o.discountValue+'%':''),rub(-o.discount)):'')+
  pair('Итого',rub(o.total))+(o.comment?'<div class="comment"><em>Комментарий</em>'+esc(o.comment)+'</div>':'');
  if(can(k)&&!done(o)&&o.status!==statuses[3])actions=btn('complete:'+id,'Завершить','check','primary')+btn('cancel:'+id,'Отменить заказ','','outline');
+ if(done(o))actions+=btn('xlsx:'+o.id,'Скачать Excel','download','outline');
  actions+=btn('print','Печать','printer','outline')
  }else{
  const fields={name:'Название',type:'Тип',sku:'Артикул',price:'Цена',cost:'Себестоимость',a:'Основной',b:'Витрина',date:'Дата',role:'Роль',note:'Комментарий',discount:'Скидка, %',address:'Адрес',phone:'Телефон',email:'Почта',total:'Сумма',kind:'Тип',qty:'Количество',from:'Откуда',to:'Куда',wh:'Склад',user:'Сотрудник'};
@@ -429,6 +447,67 @@ function search(){
  $('#matches').innerHTML=out.slice(0,40).join('')||'<p>Ничего не найдено</p>'
  };box.oninput()
 }
+async function exportSale(o,button){
+ if(!done(o))return;
+ const original=button.innerHTML;
+ button.disabled=true;button.textContent='Подготовка…';
+ try{
+  if(!window.ExcelJS)await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='exceljs.min.js';script.onload=resolve;script.onerror=reject;document.head.append(script)
+  });
+  const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Продажа',{views:[{state:'frozen',ySplit:6}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:6'}});
+  sheet.columns=[8,32,18,19,25,11,18,18,20].map(width=>({width}));
+  const money='#,##0 "₽"';
+  function style(row,bg='FFFFFFFF',fg='FF1B2C49',bold=false,height=26){
+   row.height=height;
+   for(let j=1;j<=9;j++){
+    const c=row.getCell(j);
+    c.font={name:'Calibri',size:row.number===1?16:11,bold,color:{argb:fg}};
+    c.fill={type:'pattern',pattern:'solid',fgColor:{argb:bg}};
+    c.alignment={vertical:'middle',wrapText:true,indent:1,horizontal:typeof c.value==='number'||c.formula?'right':'left'}
+   }
+  }
+  function wide(text,bg,fg,bold,height){
+   const r=sheet.addRow([text]);sheet.mergeCells(r.number,1,r.number,9);style(r,bg,fg,bold,height)
+  }
+  const blue='FF2958CF',white='FFFFFFFF',pale='FFEAF1FF',ink='FF193555';
+  wide(db.store+'   /   Продажа № '+o.id+'   ·   '+o.date.split('-').reverse().join('.'),ink,white,true,38);
+  wide('Клиент    '+nameOf('clients',o.client)+'       •       Продавец    '+nameOf('team',o.seller),pale,ink,true,32);
+  wide('Оплата    '+o.payment+'       •       Склады    '+o.wh,pale,ink,false,25);
+  wide('Цены указаны с учётом скидки клиента ('+rub(o.clientDiscount||0)+'). Скидка на чек распределена по позициям.',white,ink,false,26);
+  sheet.addRow([]).height=6;
+  style(sheet.addRow(['№','Наименование','Артикул','Склад','Коды экземпляров','Шт.','Цена, ₽','Скидка на чек, ₽','Сумма, ₽']),blue,white,true,36);
+  const warehouses=new Map();
+  o.items.forEach((i,index)=>{
+   const p=find('products',i.product),wh=i.wh||o.wh,discount=i.lineDiscount||0;
+   const net=i.price*i.qty-discount,n=7+index;
+   const r=sheet.addRow([index+1,i.name||p.name,i.sku||p.sku,wh,(i.codes||[]).join(', ')||'—',i.qty,i.price,discount,{formula:'F'+n+'*G'+n+'-H'+n,result:net}]);
+   style(r,index%2? 'FFF2F6FC':white,ink,false,Math.min(400,Math.max(34,Math.ceil(i.qty/2)*17+8,Math.ceil((i.name||p.name).length/24)*17+8)));
+   for(const j of [7,8,9])r.getCell(j).numFmt=money;
+   const a=warehouses.get(wh)||[0,0];a[0]+=i.qty;a[1]+=net;warehouses.set(wh,a)
+  });
+  const last=6+o.items.length;
+  sheet.autoFilter='A6:I'+last;
+  const total=(col,result)=>({formula:'SUM('+col+'7:'+col+last+')',result});
+  const totals=sheet.addRow(['Итого'+(o.discountUnit==='%'&&o.discount?' · скидка '+o.discountValue+'%':''),null,null,null,null,total('F',sum(o.items,i=>i.qty)),null,total('H',o.discount||0),total('I',o.total)]);
+  sheet.mergeCells(totals.number,1,totals.number,5);style(totals,pale,ink,true,32);
+  for(const j of [8,9])totals.getCell(j).numFmt=money;
+  sheet.addRow([]).height=10;
+  wide('По складам   /   количество и сумма после скидок',ink,white,true,28);
+  for(const [name,[qty,amount]] of warehouses){
+   const r=sheet.addRow([name,null,null,null,null,qty,null,null,amount]);
+   sheet.mergeCells(r.number,1,r.number,5);style(r,pale,ink);r.getCell(9).numFmt=money
+  }
+  wide('Комментарий    '+(o.comment||'—'),white,ink,false,Math.min(400,Math.max(34,((o.comment||'').split('\n').length+Math.ceil((o.comment||'').length/110))*18)));
+  const data=await book.xlsx.writeBuffer();
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download='Продажа-'+o.id+'-'+o.date+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }catch(err){
+  console.error(err);alert('Не удалось создать файл Excel. Проверьте подключение и повторите попытку.')
+ }finally{button.innerHTML=original;button.disabled=false}
+}
 function download(){
  const csv=[columns,...visible.map(r=>r.cells)].map(r=>r.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  let el=document.createElement('a');el.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));el.download=sections[page][0]+'.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),5000)
@@ -449,12 +528,14 @@ document.addEventListener('click',e=>{
  case 'sellUnit':{
  const u=inventory().find(x=>x.code===+k);checkout('sales');
  $('dialog [name=wh]').value=u.wh;$('dialog [name=product]').value=u.p.id;adjustCart(u.p.id,1,u.code);break}
+ case 'xlsx':exportSale(find('orders',k),target);break;
  case 'print':window.print();break;
  case 'search':search();break;
  case 'export':download();break;
  case 'alerts':modal('Мало на складе',low().map(p=>btn('show:products:'+p.id,p.name+' · '+stock(p)+' шт.','circle-alert','result')).join('')||'<p>Запасов достаточно</p>');break;
- case 'cart':case 'more':case 'minus':
- adjustCart(k||$('dialog [name=product]').value,action==='minus'?-1:1,action==='cart'?+$('#pick').value:0);break;
+ case 'cart':addSelected();break;
+ case 'more':case 'minus':
+ adjustCart(k,action==='minus'?-1:1,0,locations[+id]);break;
  case 'complete':case 'cancel':{
  let o=find('orders',k);modal('Заказ № '+k,'<p>'+(action==='cancel'?'Отменить заказ? Резерв вернётся на склад.':'Подтвердить продажу на '+rub(o.total)+'?')+'</p>',()=>{
  let old=o.status;changeStock(o,-1);o.status=action==='cancel'?statuses[3]:statuses[0];
