@@ -58,8 +58,8 @@ function navigate(k){page=k;fromDate=toDate=sellerFilter=filter=query='';sort=-1
 function draw(){
  shell();document.title='Никсар · '+sections[page][0];
  let dash=['home','reports'].includes(page),k=dash?'sales':page;
- $('#view').innerHTML='<div class="heading"><h1>'+sections[page][0]+'</h1><div class="tools">'+(dash?'<label class="period">'+ico('calendar-days')+'<select aria-label="Период" id="period">'+[1,7,14,30].map(n=>'<option value="'+n+'" '+(n===period?'selected':'')+'>'+(n===1?'Сегодня':'Последние '+n+' дней')+'</option>').join('')+'</select></label>':'')+(can(k)&&titles[k]?btn('new:'+k,createNames[k],'plus','primary'):'')+'</div></div><div id="body"></div>';
- if(dash){$('#period').onchange=e=>{period=+e.target.value;draw()};dashboard()}else if(page==='settings')settings();else listing()
+ $('#view').innerHTML='<div class="heading"><h1>'+sections[page][0]+'</h1><div class="tools">'+(dash?'<label class="period">'+ico('calendar-days')+'<select aria-label="Период" id="period">'+[1,7,14,30].map(n=>'<option value="'+n+'" '+(n===period?'selected':'')+'>'+(n===1?'Сегодня':'Последние '+n+' дней')+'</option>').join('')+'</select></label>':'')+(can(k)&&titles[k]?k==='clients'?btn('new:clients','Подробная карточка','contact','outline'):btn('new:'+k,createNames[k],'plus','primary'):'')+'</div></div><div id="body"></div>';
+ if(dash){$('#period').onchange=e=>{period=+e.target.value;draw()};dashboard()}else if(page==='settings')settings();else {listing();if(page==='clients'&&can('clients'))clientEntry()}
 }
 function line(a,w,h,max,color,id,area=true){
  const pts=a.map((v,i)=>[i*w/(a.length-1),h-v*h/(max||1)]);
@@ -149,9 +149,9 @@ function add(k,o){o.id=next(k);db[k].unshift(o);return o}
 const stockKey=w=>w===locations[0]?'a':'b';
 function edit(k,id){
  if(!can(k))return;
- let o=id?find(k,id):{},html='',f=(n,t,type='text',extra='',def='')=>html+=field(n,t,o[n]??def,type,extra);
+ let o=id?find(k,id):k==='clients'?{name:$('#clientName')?.value.trim()||''}:{},html='',f=(n,t,type='text',extra='',def='')=>html+=field(n,t,o[n]??def,type,extra);
  if(['orders','sales'].includes(k))return checkout(k);
- if(['products','clients','cats','vendors','team','feedback','bank','cash'].includes(k))f('name',k==='feedback'?'Сообщение':['cash','bank'].includes(k)?'Назначение':'Название или имя');
+ if(['products','clients','cats','vendors','team','feedback','bank','cash'].includes(k))f('name',k==='clients'?'Имя клиента или название компании':k==='feedback'?'Сообщение':['cash','bank'].includes(k)?'Назначение':'Название или имя');
  if(k==='products'){f('sku','Артикул');f('cat','Категория',db.cats);f('price','Цена, ₽','number');f('cost','Себестоимость, ₽','number');if(!id){f('a','Основной склад','number','',0);f('b','Витрина','number','',0)}}
  if(k==='clients'){f('type','Тип клиента',types);f('discount','Скидка, %','number','',0);f('email','Электронная почта','email','optional');f('address','Адрес','text','optional')}
  if(['vendors','clients'].includes(k)){f('phone','Телефон','tel','optional');f('note','Комментарий','text','optional')}
@@ -173,9 +173,46 @@ function edit(k,id){
  removeCodes(p,stockKey(a.from),a.codes);receive(p,stockKey(a.to),a.codes)}
  if(id)Object.assign(o,a);else add(k,{date:date(),...a});
  if(k==='products'&&!id)initializeUnits();
+ if(k==='clients'&&page==='clients')clearClientFilters();
  persist((id?'Изменено':'Добавлено')+' · '+titles[k]+' · '+(a.name||nameOf('products',a.product)))
  })
  if(k==='moves'){cart=[];bindPicker()}
+}
+function quickClient(name){
+ return add('clients',{name,type:types[0],date:date(),phone:'',email:'',address:'',note:'',discount:0})
+}
+function clearClientFilters(){
+ query=filter='';sort=-1;offset=0
+}
+function clientEntry(){
+ $('#body').insertAdjacentHTML('afterbegin','<article class="entry"><form id="quickClient"><label>Имя клиента<input id="clientName" required maxlength="120" placeholder="Введите имя или название компании" autocomplete="off"></label><button class="primary">'+ico('plus')+'Добавить клиента</button></form><em>Достаточно имени. Телефон и скидку можно указать в карточке. В демоверсии используйте вымышленные данные.</em></article>');
+ const input=$('#clientName');
+ input.oninput=()=>input.setCustomValidity('');
+ $('#quickClient').onsubmit=e=>{
+  e.preventDefault();
+  const name=input.value.trim();
+  if(!name){input.setCustomValidity('Введите имя клиента');input.reportValidity();return}
+  quickClient(name);clearClientFilters();persist('Добавлен клиент · '+name);
+  $('#clientName').focus()
+ }
+}
+function clientSelector(){
+ const clients=db.clients.filter(c=>c.type!=='Архив');
+ return '<div class="customer"><div class="bar"><b>Клиент</b><button type="button" class="link" id="toggleClient">+ Новый клиент</button></div>'+
+ '<select aria-label="Клиент" name="client" required>'+options(clients,'')+'</select>'+
+ '<label hidden id="customName">Имя нового клиента<input disabled name="newClient" maxlength="120" placeholder="Введите имя" autocomplete="off"><em>Клиент появится в списке после оформления.</em></label></div>'
+}
+function bindClientSelector(){
+ const select=$('dialog [name=client]'),input=$('dialog [name=newClient]'),toggle=$('#toggleClient');
+ toggle.onclick=()=>{
+  const creating=input.disabled;
+  select.disabled=select.hidden=creating;
+  input.disabled=$('#customName').hidden=!creating;
+  input.required=creating;
+  toggle.textContent=creating?'Выбрать из списка':'+ Новый клиент';
+  (creating?input:select).focus();renderCart()
+ };
+ if(!select.options.length)toggle.click()
 }
 function checkout(k){
  cart=[];
@@ -186,7 +223,7 @@ function checkout(k){
   '<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label>'+
   '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
  modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад','',locations)+productFields+'<div id="cart"></div></section>'+
-  '<section>'+field('client','Клиент','',db.clients.filter(c=>c.type!=='Архив'))+field('seller','Продавец','',db.team)+field('payment','Оплата','',pay)+
+  '<section>'+clientSelector()+field('seller','Продавец','',db.team)+field('payment','Оплата','',pay)+
   (k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+discountFields+'</section></div>',a=>{
   if(!cart.length)return error('Добавьте товар в заказ');
   const bill=calculateBill();
@@ -194,6 +231,7 @@ function checkout(k){
   let o={client:+a.client,seller:+a.seller,wh:$('dialog [name=wh]').value,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),comment:a.comment,...bill};
   if(o.status==='В работе')for(const i of o.items)delete i.codes;
   if(!changeStock(o,1))return error('Недостаточно товара на выбранном складе');
+  if(a.newClient)o.client=quickClient(a.newClient).id;
   add('orders',o);persist('Создан заказ № '+o.id)
  },'Оформить');
  const search=$('#skuSearch'),select=$('dialog [name=product]');
@@ -211,7 +249,7 @@ function checkout(k){
  };
  search.oninput();bindPicker();
  if(k==='orders')$('#cart').insertAdjacentHTML('afterend','<em>Чтобы закрепить коды, выберите «Резерв». Для заказа «В работе» коды назначаются при завершении.</em>');
- $('dialog [name=client]').onchange=renderCart;
+ $('dialog [name=client]').onchange=renderCart;bindClientSelector();
  $('#discount').oninput=calculateBill;
  $('#discountType').onchange=()=>{ $('#discount').step=$('#discountType').value==='%'?'0.01':'1';calculateBill() };
  renderCart()
@@ -249,7 +287,7 @@ function calculateBill(){
  return {total,discount,discountUnit:unit,discountValue:value,clientDiscount}
 }
 function renderCart(){
- let client=find('clients',$('dialog [name=client]').value);
+ const select=$('dialog [name=client]');let client=select.disabled?null:find('clients',select.value);
  $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(p.sku)+' · '+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
  calculateBill()
 }
