@@ -12,7 +12,7 @@ const short=d=>d.split('-').reverse().slice(0,2).join('.');
 const locations=['Основной','Витрина'],groups=['Компьютеры','Мебель','Канцтовары','Радиодетали'],pay=['Карта','Наличные','Перевод','В долг'],statuses=['Завершён','В работе','Резерв','Отменён'],types=['Частник','Компания','Дилер','Архив'];
 const sections={
  home:['Обзор','layout-dashboard'],sales:['Продажи','shopping-bag'],orders:['Заказы','clipboard-list'],clients:['Клиенты','users'],
- products:['Товары','package'],cats:['Категории','layers'],supply:['Поступления','truck'],vendors:['Поставщики','factory'],moves:['Перемещения','arrow-left-right'],
+ products:['Товары','package'],units:['Экземпляры','boxes'],cats:['Категории','layers'],supply:['Поступления','truck'],vendors:['Поставщики','factory'],moves:['Перемещения','arrow-left-right'],
  cash:['Касса','wallet'],bank:['Перечисления','credit-card'],debts:['Задолженности','hand-coins'],
  reports:['Аналитика','chart-no-axes-combined'],team:['Сотрудники','contact'],log:['История действий','history'],feedback:['Отзывы','messages-square'],settings:['Настройки','settings']};
 const titles={products:'Товар',clients:'Клиент',cats:'Категория',supply:'Поступление',vendors:'Поставщик',moves:'Перемещение',cash:'Операция',bank:'Перечисление',team:'Сотрудник',feedback:'Отзыв',orders:'Заказ',sales:'Продажа'};
@@ -96,9 +96,12 @@ function listing(){
  columns=['Заказ','Дата','Клиент','Статус','Оплата','Сумма','Продавец'];
  opts=k==='orders'?statuses:pay;
  rows=db.orders.filter(o=>k==='orders'||done(o)).map(o=>{let r=orderRow(o);r.cells.push(nameOf('team',o.seller));r.group=k==='orders'?o.status:o.payment;return r});break;
+ case 'units':
+ columns=['Код','Товар','Артикул','Склад','Статус','Заказ'];opts=['В наличии','Резерв','Продан',...locations];
+ rows=inventory().map(u=>row(k,{id:u.code},[u.code,u.p.name,u.p.sku,u.wh,u.state,u.order||'—'],u.state));break;
  case 'products':
  columns=['Наименование','Артикул','Категория','Основной','Витрина','Цена','Остаток'];opts=['Мало','В наличии',...db.cats.map(c=>c.name)];
- rows=data.map(p=>{let tag=stock(p)<=db.limit?'Мало':'В наличии';return row(k,p,[p.name,p.sku,nameOf('cats',p.cat),p.a,p.b,rub(p.price),tag],tag)});break;
+ rows=data.map(p=>{let tag=stock(p)<=db.limit?'Мало':'В наличии';return {...row(k,p,[p.name,p.sku,nameOf('cats',p.cat),p.a,p.b,rub(p.price),tag],tag),codes:[...p.bins.a,...p.bins.b]}});break;
  case 'cats':columns=['Категория','Наименований','Всего единиц'];rows=data.map(c=>{let a=db.products.filter(p=>p.cat===c.id);return row(k,c,[c.name,a.length,sum(a,stock)])});break;
  case 'clients':case 'debts':
  opts=types;columns=['Клиент','Тип','Телефон','Скидка','Долг'];rows=db.clients.filter(c=>k==='clients'||balance(c.id)>0).map(c=>row('clients',c,[c.name,c.type,c.phone||'—',c.discount+'%',rub(balance(c.id))],c.type));break;
@@ -126,7 +129,7 @@ function listing(){
 }
 const num=v=>Number(String(v).replace(/[^\d.-]/g,''));
 function grid(){
- visible=rows.filter(r=>(!fromDate||r.cells[1]>=fromDate)&&(!toDate||r.cells[1]<=toDate)&&(!sellerFilter||find('orders',r.id)?.seller===+sellerFilter)&&(!filter||(r.group?r.group===filter:r.cells.includes(filter)))&&r.cells.join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ visible=rows.filter(r=>(!fromDate||r.cells[1]>=fromDate)&&(!toDate||r.cells[1]<=toDate)&&(!sellerFilter||find('orders',r.id)?.seller===+sellerFilter)&&(!filter||(r.group?r.group===filter:r.cells.includes(filter)))&&(r.cells.join(' ')+' '+(r.codes||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase()));
  if(sort>=0)visible.sort((a,b)=>{let x=a.cells[sort],y=b.cells[sort];return dir*(String(x).endsWith('₽')?num(x)-num(y):String(x).localeCompare(String(y),'ru',{numeric:true}))});
  if(offset>=visible.length)offset=0;
  let foot=['home','reports'].includes(page)?'':'<div class="bar foot">Записей '+visible.length+' '+(['sales','orders','debts','cash','bank','supply'].includes(page)?' · '+rub(sum(visible,r=>(r.tag==='Расход'?-1:1)*num(r.cells[columns.indexOf(page==='debts'?'Долг':'Сумма')]))):'')+'<div class="spacer"></div>'+(offset?btn('prev','Назад'):'')+(visible.length>12?(offset/12+1)+' / '+Math.ceil(visible.length/12):'')+(visible.length>offset+12?btn('next','Далее'):'')+'</div>';
@@ -156,46 +159,138 @@ function edit(k,id){
  if(k==='feedback')f('type','Тип',['Предложение','Замечание']);
  if(['supply','moves'].includes(k)){f('product','Товар',db.products);f('qty','Количество','number','',1)}
  if(k==='supply'){f('vendor','Поставщик',db.vendors);f('wh','Склад',locations)}
- if(k==='moves')f('from','Откуда',locations);
+ if(k==='moves'){f('from','Откуда',locations);html+=picker()+'<em>При выборе нескольких штук остальные коды подберутся автоматически.</em>'}
  if(['cash','bank'].includes(k)){f('kind','Тип',['Приход','Расход']);f('total','Сумма, ₽','number')}
  modal(id?'Редактирование':createNames[k],html+(k==='moves'?'<p>Перемещение между основным складом и витриной.</p>':''),a=>{
  for(let n of ['product','vendor','qty','cat','price','cost','a','b','discount','total'])if(n in a)a[n]=+a[n];
  if(a.discount>100||a.qty===0||a.total===0||a.price===0)return error('Проверьте значения. Скидка до 100%, сумма и количество больше нуля.');
  if(k==='products'&&db.products.some(p=>p.id!==o.id&&p.sku.toLowerCase()===a.sku.toLowerCase()))return error('Этот артикул уже занят');
  if(k==='cats'&&db.cats.some(c=>c.id!==o.id&&c.name.toLowerCase()===a.name.toLowerCase()))return error('Категория уже существует');
- if(k==='supply'){let p=find('products',a.product);a.total=p.cost*a.qty;p[stockKey(a.wh)]+=a.qty}
- if(k==='moves'){let p=find('products',a.product);a.to=locations.find(x=>x!==a.from);if(p[stockKey(a.from)]<a.qty)return error('Недостаточно товара на складе');p[stockKey(a.from)]-=a.qty;p[stockKey(a.to)]+=a.qty}
+ if((a.a||0)+(a.b||0)>10000||a.qty>10000)return error('За раз можно добавить до 10 000 экземпляров');
+ if(k==='supply'){let p=find('products',a.product);a.total=p.cost*a.qty;a.codes=issue(a.qty);receive(p,stockKey(a.wh),a.codes)}
+ if(k==='moves'){let p=find('products',a.product);a.to=locations.find(x=>x!==a.from);if(p[stockKey(a.from)]<a.qty)return error('Недостаточно товара на складе');const first=+$('#pick').value,bin=p.bins[stockKey(a.from)];
+ a.codes=first?[first,...bin.filter(c=>c!==first).slice(0,a.qty-1)]:bin.slice(0,a.qty);
+ removeCodes(p,stockKey(a.from),a.codes);receive(p,stockKey(a.to),a.codes)}
  if(id)Object.assign(o,a);else add(k,{date:date(),...a});
+ if(k==='products'&&!id)initializeUnits();
  persist((id?'Изменено':'Добавлено')+' · '+titles[k]+' · '+(a.name||nameOf('products',a.product)))
  })
+ if(k==='moves'){cart=[];bindPicker()}
 }
 function checkout(k){
  cart=[];
- modal(createNames[k],field('client','Клиент','',db.clients.filter(c=>c.type!=='Архив'))+field('seller','Продавец','',db.team)+field('wh','Склад','',locations)+'<div class="inline">'+field('product','Товар','',db.products)+btn('cart','Добавить','plus','outline')+'</div><div id="cart"></div>'+field('payment','Оплата','',pay)+(k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+'<strong id="total"></strong>',a=>{
+ modal(createNames[k],field('client','Клиент','',db.clients.filter(c=>c.type!=='Архив'))+field('seller','Продавец','',db.team)+field('wh','Склад','',locations)+field('product','Товар','',db.products)+picker()+btn('cart','Добавить','plus','outline')+'<div id="cart"></div>'+field('payment','Оплата','',pay)+(k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+'<strong id="total"></strong>',a=>{
  if(!cart.length)return error('Добавьте товар в заказ');
- let o={client:+a.client,seller:+a.seller,wh:a.wh,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),total:sum(cart,i=>i.qty*i.price)};
+ let o={client:+a.client,seller:+a.seller,wh:$('dialog [name=wh]').value,status:a.status||statuses[0],payment:a.payment,date:date(),items:cart.map(i=>({...i})),total:sum(cart,i=>i.qty*i.price)};
+ if(o.status==='В работе')for(const i of o.items)delete i.codes;
  if(!changeStock(o,1))return error('Недостаточно товара на выбранном складе');
  add('orders',o);persist('Создан заказ № '+o.id)
  },'Оформить');
+ bindPicker();
+ if(k==='orders')$('#cart').insertAdjacentHTML('afterend','<em>Чтобы закрепить коды, выберите «Резерв». Для заказа «В работе» коды назначаются при завершении.</em>');
  $('dialog [name=client]').onchange=renderCart;renderCart()
 }
 function renderCart(){
  let client=find('clients',$('dialog [name=client]').value);
- $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+rub(i.price)+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
+ $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id,'−')+i.qty+btn('more:'+p.id,'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
  $('#total').textContent='Итого '+rub(sum(cart,i=>i.qty*i.price))
+}
+// Each physical copy has one immutable number. Only available copies live in bins.
+function issue(count){
+ const start=db.nextCode;
+ db.nextCode+=count;
+ return Array.from({length:count},(_,i)=>start+i)
+}
+function initializeUnits(){
+ db.nextCode??=1000001;
+ for(const p of db.products)if(!p.bins)p.bins={a:issue(p.a),b:issue(p.b)};
+ for(const o of db.orders)if(done(o)||o.status===statuses[2]){
+  for(const item of o.items)item.codes??=issue(item.qty)
+ }
+}
+initializeUnits();
+function removeCodes(p,key,codes){
+ const chosen=new Set(codes);
+ p.bins[key]=p.bins[key].filter(code=>!chosen.has(code));
+ p[key]=p.bins[key].length
+}
+function receive(p,key,codes){
+ p.bins[key].push(...codes);p[key]=p.bins[key].length
+}
+function inventory(){
+ const list=[];
+ for(const p of db.products)for(const wh of locations)
+  for(const code of p.bins[stockKey(wh)])list.push({code,p,wh,state:'В наличии'});
+ for(const o of db.orders)if(done(o)||o.status===statuses[2])
+  for(const item of o.items)for(const code of item.codes)
+   list.push({code,p:find('products',item.product),wh:o.wh,state:done(o)?'Продан':'Резерв',order:o.id});
+ return list
+}
+function unitCard(code){
+ const unit=inventory().find(u=>u.code===+code);if(!unit)return;
+ const {p,state,wh,order}=unit;
+ let text='<h3>'+esc(p.name)+'</h3><div class="pair">'+esc(p.sku)+badge(state)+'</div><div class="pair">'+(order?'Склад заказа':'Склад')+'<b>'+wh+'</b></div>';
+ if(order)text+=btn('show:orders:'+order,'Заказ № '+order,'shopping-bag','result');
+ else if(can('sales'))text+=btn('sellUnit:'+code,'Продать этот экземпляр','shopping-cart','primary');
+ text+=btn('show:products:'+p.id,'Карточка товара','package','result');
+ for(const m of db.moves)if(m.codes?.includes(+code))text+='<div class="pair">'+m.date+' · '+m.from+' → '+m.to+'</div>';
+ for(const s of db.supply)if(s.codes?.includes(+code))text+=btn('show:supply:'+s.id,'Поступление № '+s.id+' · '+s.date,'truck','result');
+ modal('Код '+code,text)
+}
+function chips(codes){
+ return '<div class="chips">'+codes.map(code=>btn('unit:'+code,String(code))).join('')+'</div>'
+}
+function picker(){
+ return '<label>Код экземпляра<select id="pick"></select></label>'
+}
+function refreshPicker(){
+ const p=find('products',$('dialog [name=product]').value);
+ const wh=$('dialog [name=wh],dialog [name=from]').value;
+ const used=cart.find(x=>x.product===p.id)?.codes||[];
+ const codes=p.bins[stockKey(wh)].filter(c=>!used.includes(c));
+ $('#pick').innerHTML='<option value="">'+(codes.length?'Автовыбор · доступно '+codes.length:'Нет в наличии')+'</option>'+options(codes)
+}
+function bindPicker(){
+ const wh=$('dialog [name=wh],dialog [name=from]');
+ $('dialog [name=product]').onchange=refreshPicker;
+ wh.onchange=refreshPicker;
+ refreshPicker()
+}
+function adjustCart(product,delta,selected){
+ const p=find('products',product),wh=$('dialog [name=wh]');
+ let item=cart.find(x=>x.product===p.id);
+ if(delta>0){
+  const code=selected||p.bins[stockKey(wh.value)].find(c=>!item?.codes.includes(c));
+  if(!code||item?.codes.includes(code))return error('Нет свободных экземпляров на этом складе');
+  if(!item){item={product:p.id,qty:0,codes:[],cost:p.cost};cart.push(item)}
+  item.codes.push(code)
+ }else item.codes.pop();
+ item.qty=item.codes.length;
+ cart=cart.filter(x=>x.qty);
+ wh.disabled=!!cart.length;
+ $('.error').textContent='';
+ renderCart();refreshPicker()
 }
 function changeStock(o,sign){
  if(![statuses[0],statuses[2]].includes(o.status))return true;
  const key=stockKey(o.wh);
- if(o.items.some(i=>find('products',i.product)[key]<i.qty*sign))return false;
- for(const i of o.items)find('products',i.product)[key]-=sign*i.qty;
+ if(sign<0){
+  for(const i of o.items)receive(find('products',i.product),key,i.codes);
+  return true
+ }
+ for(const i of o.items){
+  const bin=find('products',i.product).bins[key];
+  i.codes??=bin.slice(0,i.qty);
+  if(i.codes.length!==i.qty||new Set(i.codes).size!==i.qty||i.codes.some(c=>!bin.includes(c)))return false
+ }
+ for(const i of o.items)removeCodes(find('products',i.product),key,i.codes);
  return true
 }
 function details(k,id){
  const o=find(k,id),pair=(a,b)=>'<div class="pair"><em>'+esc(a)+'</em><b>'+esc(b)+'</b></div>';
  let html='',actions='';
  if(k==='orders'){
- html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair(nameOf('products',i.product)+' × '+i.qty,rub(i.price*i.qty))).join('')+pair('Итого',rub(o.total));
+ html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair(nameOf('products',i.product)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+pair('Итого',rub(o.total));
  if(can(k)&&!done(o)&&o.status!==statuses[3])actions=btn('complete:'+id,'Завершить','check','primary')+btn('cancel:'+id,'Отменить заказ','','outline');
  actions+=btn('print','Печать','printer','outline')
  }else{
@@ -208,6 +303,11 @@ function details(k,id){
  if(debt>0&&can('cash'))actions+=btn('repay:'+id,'Принять оплату','','primary');
  html+='<h3>Заказы и платежи</h3>'+db.cash.filter(x=>x.client===o.id).map(x=>pair(x.date+' · погашение',rub(x.total))).join('')+db.orders.filter(x=>x.client===o.id).map(x=>btn('show:orders:'+x.id,'№ '+x.id+' · '+x.date+' · '+x.status+' · '+rub(x.total),'','result')).join('')
  }
+ if(o.codes)html+='<h3>Коды экземпляров</h3>'+chips(o.codes);
+ if(k==='products'){
+ html+='<h3>Свободные экземпляры</h3>';
+ for(const wh of locations){const codes=o.bins[stockKey(wh)];html+='<p>'+wh+' · '+codes.length+'</p>'+chips(codes)}
+ }
  if(k==='cats')html+=db.products.filter(p=>p.cat===o.id).map(p=>btn('show:products:'+p.id,p.name,'package','result')).join('')
  }
  modal((titles[k]||sections[k][0])+' № '+id,'<div class="actions">'+actions+'</div>'+html)
@@ -217,11 +317,12 @@ function settings(){
  $('#body form').onsubmit=e=>{e.preventDefault();let a=Object.fromEntries(new FormData(e.target));db.store=a.store.trim()||'Никсар';db.limit=+a.limit;db.role=a.role;persist('Обновлены настройки')}
 }
 function search(){
- modal('Поиск по магазину','<input id="global" placeholder="Товар, артикул, клиент, номер заказа" aria-label="Поиск"><div id="matches"></div>');
+ modal('Поиск по магазину','<input id="global" placeholder="Код экземпляра, товар, артикул, клиент" aria-label="Поиск"><div id="matches"></div>');
  const box=$('#global');box.focus();
  box.oninput=()=>{
  let q=box.value.trim().toLowerCase(),out=[];
  for(let [k,[t,i]] of Object.entries(sections))if(t.toLowerCase().includes(q))out.push(btn('nav:'+k,t,i,'result'));
+ if(/^\d+$/.test(q))for(const u of inventory().filter(x=>String(x.code).startsWith(q)).slice(0,12))out.push(btn('unit:'+u.code,u.code+' · '+u.p.name+' · '+u.state,'boxes','result'));
  if(q)for(let k of ['products','clients','vendors','team','orders'])for(let o of db[k]){
  let t=o.name||(nameOf('clients',o.client)+' · '+rub(o.total));
  if([o.id,t,o.sku,o.phone,o.email].join(' ').toLowerCase().includes(q))out.push(btn('show:'+k+':'+o.id,titles[k]+' № '+o.id+' · '+t,sections[k][1],'result'))
@@ -244,26 +345,28 @@ document.addEventListener('click',e=>{
  case 'new':case 'edit':edit(k,id);break;
  case 'sort':dir=sort===+k?-dir:1;sort=+k;offset=0;grid();break;
  case 'next':case 'prev':offset+=action==='next'?12:-12;grid();break;
- case 'show':details(k,id);break;
+ case 'show':if(k==='units')unitCard(id);else details(k,id);break;
+ case 'unit':unitCard(k);break;
+ case 'sellUnit':{
+ const u=inventory().find(x=>x.code===+k);checkout('sales');
+ $('dialog [name=wh]').value=u.wh;$('dialog [name=product]').value=u.p.id;adjustCart(u.p.id,1,u.code);break}
  case 'print':window.print();break;
  case 'search':search();break;
  case 'export':download();break;
  case 'alerts':modal('Мало на складе',low().map(p=>btn('show:products:'+p.id,p.name+' · '+stock(p)+' шт.','circle-alert','result')).join('')||'<p>Запасов достаточно</p>');break;
- case 'cart':case 'more':case 'minus':{
- let p=find('products',k||$('dialog [name=product]').value),i=cart.find(x=>x.product===p.id);
- if(!i)cart.push({product:p.id,qty:1,cost:p.cost});else i.qty+=action==='minus'?-1:1;
- cart=cart.filter(x=>x.qty>0);renderCart();break}
+ case 'cart':case 'more':case 'minus':
+ adjustCart(k||$('dialog [name=product]').value,action==='minus'?-1:1,action==='cart'?+$('#pick').value:0);break;
  case 'complete':case 'cancel':{
  let o=find('orders',k);modal('Заказ № '+k,'<p>'+(action==='cancel'?'Отменить заказ? Резерв вернётся на склад.':'Подтвердить продажу на '+rub(o.total)+'?')+'</p>',()=>{
  let old=o.status;changeStock(o,-1);o.status=action==='cancel'?statuses[3]:statuses[0];
- if(!changeStock(o,1)){o.status=old;changeStock(o,1);return error('Недостаточно товара')}
+ if(!changeStock(o,1)){if(old==='В работе')for(const i of o.items)delete i.codes;o.status=old;changeStock(o,1);return error('Недостаточно товара')}
  if(done(o))o.date=date();persist('Заказ № '+k+' · '+o.status)
  },'Подтвердить');break}
  case 'repay':modal('Погашение долга',field('total','Наличными, ₽',balance(+k),'number'),a=>{
  if(+a.total<=0||+a.total>balance(+k))return error('Проверьте сумму платежа');
  add('cash',{date:date(),name:'Погашение · '+nameOf('clients',k),client:+k,total:+a.total,kind:'Приход'});persist('Принята оплата · '+rub(+a.total))
  });break;
- case 'reset':modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();persist('Демоданные восстановлены')},'Сбросить');break
+ case 'reset':modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();initializeUnits();persist('Демоданные восстановлены')},'Сбросить');break
  }
 });
 $('#shade').onclick=()=>document.body.classList.remove('open');
