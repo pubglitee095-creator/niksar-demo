@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Никсар — Вход</title>
+<style>
+@font-face{font-family:Manrope;src:url(Manrope.ttf);font-weight:200 800;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;color:#141e36;font:500 16px Manrope,Arial,sans-serif;display:grid;grid-template-columns:51% 49%;min-height:100svh}
+main{padding:clamp(28px,5vh,60px) 9%;display:flex;flex-direction:column;justify-content:space-between;gap:46px}
+header,footer,.row,.field,.brand,button,aside div,label{display:flex;align-items:center}
+.brand{font-size:26px;font-weight:800;letter-spacing:-1px;gap:11px}
+form{width:min(420px,100%);margin:0 auto}
+h1{font-size:clamp(32px,3.2vw,46px);line-height:1.15;letter-spacing:-.045em;margin:0 0 12px;font-weight:800}
+p{margin:0;color:#657086;line-height:1.55}
+form>p{margin-bottom:36px;font-size:17px}
+label,.row,button{font-size:15px;font-weight:650}
+.field{position:relative;margin:9px 0 22px}
+svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex-shrink:0}
+.brand svg{height:36px;width:39px;stroke:none}
+.field>svg{position:absolute;left:17px;color:#77839b;pointer-events:none}
+input,button{font-family:inherit}
+.field input{width:100%;height:56px;padding:0 50px;font-weight:550;font-size:16px;border:1px solid #d5dbe6;border-radius:12px;color:inherit;background:white;box-shadow:0 2px 3px #16254a05}
+input::placeholder{color:#8791a6;font-weight:500}
+.field input:focus{outline:3px solid #e1ebff;border-color:#416bf3}
+button{border:none;background:none;cursor:pointer;padding:0;color:#2858d8;justify-content:center}
+button:hover{color:#163d9e}
+#eye{position:absolute;right:3px;width:46px;height:48px;color:#64718b}
+.row,footer,aside div{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.row label{gap:9px;font-weight:550;cursor:pointer}
+[type=checkbox]{margin:0;width:18px;height:18px;accent-color:#305ee9;cursor:pointer}
+.primary{border-radius:12px;background:#315fea;color:white;width:100%;height:56px;gap:12px;font-size:17px;box-shadow:0 5px 12px #2456ce21;margin-top:30px}
+.primary:hover{background:#214ed5;color:white}
+footer,footer button{font-size:14px;color:#657086}
+footer button{gap:7px}
+footer svg{width:18px}
+aside{margin:18px 18px 18px 0;border-radius:26px;overflow:hidden;position:relative;background:#26469b;color:white}
+canvas{position:absolute;width:100%;height:100%}
+aside div{position:absolute;bottom:32px;left:6%;right:6%;font-size:15px;font-weight:600}
+aside span{display:flex;gap:7px;align-items:center}
+time{font-variant-numeric:tabular-nums}
+dialog{border:none;border-radius:20px;padding:30px;width:min(410px,90%);color:inherit}
+dialog::backdrop{background:#0b193970}
+h2{margin:0 0 12px}
+@media(max-width:850px){body{display:block}main{min-height:100svh;padding:30px max(6%,calc(50% - 210px))}aside{display:none}.row button,.row label{font-size:14px}}
+@media(max-width:370px){.row button,.row label{font-size:13px}footer{font-size:12px}}
+</style>
+<main>
+<header class="brand"><svg viewBox="0 0 42 38" aria-hidden="true"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</header>
+<form autocomplete="off">
+<h1>Вход в систему</h1>
+<p>Демоверсия. Не вводите настоящий пароль.</p>
+<label for="login">Логин</label>
+<div class="field"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-2a7.8 6 0 0 1 15 0v2"/></svg><input id="login" placeholder="Введите логин" required autocapitalize="off" spellcheck="false" pattern=".*\S.*"></div>
+<label for="pass">Пароль</label>
+<div class="field"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg><input id="pass" type="password" placeholder="Введите пароль" required autocomplete="off"><button type="button" id="eye" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3L21 21" visibility="hidden"/></svg></button></div>
+<div class="row"><label><input id="remember" type="checkbox">Запомнить логин</label><button type="button" id="forgot">Забыли пароль?</button></div>
+<button class="primary" type="submit">Войти <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+</form>
+<footer>© 2026 Никсар<button id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2.3Q12 12.5 12 14m0 3v.1"/></svg>Помощь</button></footer>
+</main>
+<aside><canvas aria-hidden="true"></canvas><div><span><svg viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>Грозный</span><time></time></div></aside>
+<dialog><h2></h2><p></p><button class="primary">Понятно</button></dialog>
+<script>
+const $=q=>document.querySelector(q), dialog=$('dialog'),pass=$('#pass'),login=$('#login'),remember=$('#remember');
+function info(title,text){$('h2').textContent=title;$('dialog p').textContent=text;dialog.showModal()}
+$('dialog button').onclick=()=>dialog.close();
+$('#eye').onclick=e=>{
+ const visible=pass.type==='password';
+ pass.type=visible?'text':'password';
+ e.currentTarget.setAttribute('aria-label',visible?'Скрыть пароль':'Показать пароль');
+ $('#slash').setAttribute('visibility',visible?'visible':'hidden')
+};
+$('#forgot').onclick=()=>info('Забыли пароль?','Обратитесь к администратору магазина для сброса пароля. Сам пароль сообщать не нужно.');
+$('#help').onclick=()=>info('Помощь со входом','Это макет. Используйте вымышленные данные. Если выбрать «Запомнить логин», на этом устройстве сохранится только логин.');
+try{login.value=localStorage.getItem('niksar-demo-login')||'';remember.checked=!!login.value}catch{}
+remember.onchange=()=>{if(!remember.checked)try{localStorage.removeItem('niksar-demo-login')}catch{}};
+$('form').onsubmit=e=>{
+ e.preventDefault();pass.value='';
+ try{if(remember.checked)localStorage.setItem('niksar-demo-login',login.value.trim())}catch{}
+ info('Демонстрационный режим','Вход пока не подключён к серверу. Пароль очищен, данные никуда не отправлены.')
+};
+function clock(){$('time').textContent=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})}
+clock();setInterval(clock,10000)
+</script>
+<script src="mountains.js"></script>
+</html>
