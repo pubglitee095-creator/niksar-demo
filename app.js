@@ -9,7 +9,7 @@ const btn=(a,t,i='',cls='')=>'<button type="button" class="'+cls+'" data-a="'+es
 const rub=x=>Math.round(x).toLocaleString('ru-RU')+' ₽',sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 function date(n=0){let d=new Date();d.setDate(d.getDate()-n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 const short=d=>d.split('-').reverse().slice(0,2).join('.');
-const locations=['Основной','Витрина'],groups=['Компьютеры','Мебель','Канцтовары','Радиодетали'],pay=['Карта','Наличные','Перевод','В долг'],statuses=['Завершён','В работе','Резерв','Отменён'],types=['Частник','Компания','Дилер','Архив'];
+const locations=['Основной','Витрина'],groups=['Компьютеры','Мебель','Канцтовары','Радиодетали'],pay=['Карта','Наличные','Перевод','В долг','Дилер','Бонус','Перемещение товаров'],statuses=['Завершён','В работе','Резерв','Отменён','Сборка'],types=['Частник','Компания','Дилер','Архив'];
 const sections={
  home:['Обзор','layout-dashboard'],sales:['Продажи','shopping-bag'],orders:['Заказы','clipboard-list'],clients:['Клиенты','users'],
  products:['Товары','package'],units:['Экземпляры','boxes'],cats:['Категории','layers'],supply:['Поступления','truck'],vendors:['Поставщики','factory'],moves:['Перемещения','arrow-left-right'],
@@ -49,7 +49,7 @@ function applyProfile(){
  Object.assign(self,profile);return self
 }
 let current=applyProfile();
-let fromDate='',toDate='',sellerFilter='',page='home',period=7,filter='',query='',sort=-1,dir=1,offset=0,rows=[],columns=[],visible=[],cart=[],timer;
+let supplyVendorFilter='',quarterFilter='',customerFilter='',minAmount='',maxAmount='',warehouseFilter='',fromDate='',toDate='',sellerFilter='',page='home',period=7,filter='',query='',sort=-1,dir=1,offset=0,rows=[],columns=[],visible=[],cart=[],timer;
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timer);timer=setTimeout(()=>$('#toast').className='',3000)}
 function persist(msg){
  db.log.unshift({id:next('log'),date:date(),name:msg,user:current.name+' · '+db.role});
@@ -67,7 +67,7 @@ function shell(){
  $('aside').innerHTML='<div class="brand"><svg viewBox="0 0 42 38"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</div><nav>'+Object.entries(sections).filter(([k])=>allowed(k)).map(([k,[t,i]])=>({products:'<small>Склад</small>',cash:'<small>Финансы</small>',reports:'<small>Управление</small>'}[k]||'')+btn('nav:'+k,t,i,k===page?'active':'')).join('')+'</nav><button class="profile" data-a="nav:settings"><b class="avatar">' +esc(current.name.slice(0,1).toUpperCase())+'</b><span>'+esc(current.name)+'<em>'+esc(db.role)+'</em></span>'+ico('chevron-right')+'</button>';
  $('header').innerHTML=btn('menu','Меню','menu','icon burger')+'<button class="search" data-a="search">'+ico('search')+'Поиск по магазину<kbd>⌘ K</kbd></button><div class="spacer"></div><span class="demo">Демо</span>'+btn('alerts','Уведомления','bell','icon bell'+(low().length?' dot':''))+btn('nav:settings',db.store,'store','store')+btn('exit','Выйти','log-out','icon');
 }
-function navigate(k){if(!allowed(k))return;page=k;fromDate=toDate=sellerFilter=filter=query='';sort=-1;offset=0;document.body.classList.remove('open');dlg.close();draw();window.scrollTo(0,0)}
+function navigate(k){if(!allowed(k))return;page=k;supplyVendorFilter=quarterFilter=customerFilter=minAmount=maxAmount=warehouseFilter=fromDate=toDate=sellerFilter=filter=query='';sort=-1;offset=0;document.body.classList.remove('open');dlg.close();draw();window.scrollTo(0,0)}
 function draw(){
  if(!allowed(page))page='sales';
  shell();document.title='Никсар · '+sections[page][0];
@@ -146,18 +146,19 @@ function listing(){
   for(const r of rows)r.cells=r.cells.filter(keep);
   columns=columns.filter(keep)
  }
- $('#body').innerHTML='<article class="panel"><div class="bar"><input id="query" placeholder="Поиск по таблице" aria-label="Поиск по таблице" value="'+esc(query)+'">'+(opts.length?'<select id="filter" aria-label="Фильтр"><option value="">Все</option>'+options(opts,filter)+'</select>':'')+(['orders','sales','cash','bank','supply','moves'].includes(k)?'<label>С <input type="date" id="fromDate" value="'+fromDate+'"></label><label>По <input type="date" id="toDate" value="'+toDate+'"></label>':'')+(['orders','sales'].includes(k)?'<select id="sellerFilter" aria-label="Продавец"><option value="">Все продавцы</option>'+options(db.team,sellerFilter)+'</select>':'')+(financial()?btn('export','Скачать CSV','download','outline'):'')+'</div><div id="grid"></div></article>';
+ $('#body').innerHTML='<article class="panel"><div class="bar"><input id="query" placeholder="Поиск по таблице" aria-label="Поиск по таблице" value="'+esc(query)+'">'+(opts.length?'<select id="filter" aria-label="Фильтр"><option value="">Все</option>'+options(opts,filter)+'</select>':'')+(['orders','sales','cash','bank','supply','moves'].includes(k)?'<label>С <input type="date" id="fromDate" value="'+fromDate+'"></label><label>По <input type="date" id="toDate" value="'+toDate+'"></label>':'')+(['orders','sales'].includes(k)?'<select id="sellerFilter" aria-label="Продавец"><option value="">Все продавцы</option>'+options(db.team,sellerFilter)+'</select>':'')+(['orders','sales'].includes(k)?'<select id="customerFilter" aria-label="Покупатель"><option value="">Все покупатели</option>'+options(db.clients,customerFilter)+'</select>':'')+(['orders','sales'].includes(k)&&financial()?'<input id="minAmount" type="number" min="0" placeholder="Сумма от" aria-label="Сумма от" value="'+esc(minAmount)+'"><input id="maxAmount" type="number" min="0" placeholder="Сумма до" aria-label="Сумма до" value="'+esc(maxAmount)+'">':'')+(k==='products'?'<select id="warehouseFilter" aria-label="Склад"><option value="">Все склады</option>'+options(locations,warehouseFilter)+'</select>':'')+(k==='supply'?'<select id="supplyVendorFilter" aria-label="Поставщик"><option value="">Все поставщики</option>'+options(db.vendors,supplyVendorFilter)+'</select><select id="warehouseFilter" aria-label="Склад"><option value="">Все склады</option>'+options(locations,warehouseFilter)+'</select>':'')+(k==='bank'?'<select id="quarterFilter" aria-label="Квартал"><option value="">Все кварталы</option>'+options(['1','2','3','4'],quarterFilter)+'</select>':'')+(financial()?btn('export','Скачать CSV','download','outline'):'')+'</div><div id="grid"></div></article>';
  if($('#fromDate')){
  $('#fromDate').onchange=e=>{fromDate=e.target.value;offset=0;grid()};
  $('#toDate').onchange=e=>{toDate=e.target.value;offset=0;grid()};
  }
+ for(const [id,set] of [['supplyVendorFilter',v=>supplyVendorFilter=v],['quarterFilter',v=>quarterFilter=v],['customerFilter',v=>customerFilter=v],['minAmount',v=>minAmount=v],['maxAmount',v=>maxAmount=v],['warehouseFilter',v=>warehouseFilter=v]])if($('#'+id))$('#'+id).oninput=e=>{set(e.target.value);offset=0;grid()};
  if($('#sellerFilter'))$('#sellerFilter').onchange=e=>{sellerFilter=e.target.value;offset=0;grid()};
  $('#query').oninput=e=>{query=e.target.value;offset=0;grid()};
  if($('#filter'))$('#filter').onchange=e=>{filter=e.target.value;offset=0;grid()};grid()
 }
 const num=v=>Number(String(v).replace(/[^\d.-]/g,''));
 function grid(){
- visible=rows.filter(r=>(!fromDate||r.cells[1]>=fromDate)&&(!toDate||r.cells[1]<=toDate)&&(!sellerFilter||find('orders',r.id)?.seller===+sellerFilter)&&(!filter||(r.group?r.group===filter:r.cells.includes(filter)))&&(r.cells.join(' ')+' '+(r.codes||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase()));
+ visible=rows.filter(r=>(!supplyVendorFilter||find('supply',r.id)?.vendor===+supplyVendorFilter)&&(!quarterFilter||Math.ceil(Number(r.cells[1].slice(5,7))/3)===Number(quarterFilter))&&(!customerFilter||find('orders',r.id)?.client===+customerFilter)&&(!minAmount||find('orders',r.id)?.total>=+minAmount)&&(!maxAmount||find('orders',r.id)?.total<=+maxAmount)&&(!warehouseFilter||(page==='supply'?find('supply',r.id)?.wh===warehouseFilter:find('products',r.id)?.[stockKey(warehouseFilter)]>0))&&(!fromDate||r.cells[1]>=fromDate)&&(!toDate||r.cells[1]<=toDate)&&(!sellerFilter||find('orders',r.id)?.seller===+sellerFilter)&&(!filter||(r.group?r.group===filter:r.cells.includes(filter)))&&(r.cells.join(' ')+' '+(r.codes||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase()));
  if(sort>=0)visible.sort((a,b)=>{let x=a.cells[sort],y=b.cells[sort];return dir*(String(x).endsWith('₽')?num(x)-num(y):String(x).localeCompare(String(y),'ru',{numeric:true}))});
  if(offset>=visible.length)offset=0;
  let foot=['home','reports'].includes(page)?'':'<div class="bar foot">Записей '+visible.length+' '+(financial()&&['sales','orders','debts','cash','bank','supply'].includes(page)?' · '+rub(sum(visible,r=>(r.tag==='Расход'?-1:1)*num(r.cells[columns.indexOf(page==='debts'?'Долг':'Сумма')]))):'')+'<div class="spacer"></div>'+(offset?btn('prev','Назад'):'')+(visible.length>12?(offset/12+1)+' / '+Math.ceil(visible.length/12):'')+(visible.length>offset+12?btn('next','Далее'):'')+'</div>';
@@ -300,7 +301,7 @@ function checkout(k){
   '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
  modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад для добавления','',[...locations,'Оба склада'])+productFields+'<div id="cart"></div></section>'+
   '<section>'+clientSelector()+field('seller','Продавец',current.id,profile?[current]:db.team)+field('payment','Оплата','',pay)+
-  (k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+discountFields+'</section></div>',a=>{
+  (k==='orders'?field('status','Статус','В работе',[statuses[1],statuses[2],statuses[4],statuses[0]]):'')+discountFields+'</section></div>',a=>{
   if(!cart.length)return error('Добавьте товар в заказ');
   const bill=calculateBill();
   if(!bill)return error('Проверьте размер скидки');
@@ -489,7 +490,7 @@ function details(k,id){
  (financial()&&o.discount?pair('Скидка на чек'+(o.discountUnit==='%'?' · '+o.discountValue+'%':''),rub(-o.discount)):'')+
  (financial()?pair('Итого',rub(o.total)):'')+(o.comment?'<div class="comment"><em>Комментарий</em>'+esc(o.comment)+'</div>':'');
  if(can(k)&&!done(o)&&o.status!==statuses[3])actions=btn('complete:'+id,'Завершить','check','primary')+btn('cancel:'+id,'Отменить заказ','','outline');
- if(financial()&&done(o))actions+=btn('xlsx:'+o.id,'Скачать Excel','download','outline');
+ if(financial())actions+=btn('xlsx:'+o.id,'Скачать Excel','download','outline');
  if(financial())actions+=btn('print','Печать','printer','outline')
  }else{
  const fields={name:'Название',type:'Тип',sku:'Артикул',price:'Цена',cost:'Себестоимость',a:'Основной',b:'Витрина',date:'Дата',role:'Роль',note:'Комментарий',discount:'Скидка, %',address:'Адрес',phone:'Телефон',email:'Почта',total:'Сумма',kind:'Тип',qty:'Количество',from:'Откуда',to:'Куда',wh:'Склад',user:'Сотрудник'};
@@ -541,7 +542,7 @@ function search(){
  };box.oninput()
 }
 async function exportSale(o,button){
- if(!financial()||!done(o))return;
+ if(!financial()||!o)return;
  const original=button.innerHTML;
  button.disabled=true;button.textContent='Подготовка…';
  try{
