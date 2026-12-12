@@ -157,3 +157,9 @@ dialog:has(.checkout){width:min(820px,96%)}
 .rowActions .link{gap:4px}
 .rowActions .link svg{width:15px}
 #cart .inline{border-top:1px solid var(--line);padding-top:8px}
+.invite{display:grid;gap:12px;margin:18px 0 0}
+.invite label{display:grid;gap:8px;min-width:0}
+.invite input{width:100%;font-size:13px;background:#f5f7fb}
+.invite p{font-size:13px}
+.profile span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile .avatar{flex:none}

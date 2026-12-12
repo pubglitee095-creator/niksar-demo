@@ -1,7 +1,7 @@
 'use strict';
 if(sessionStorage.getItem('niksar-demo')!=='1')location.replace('./index.html');
 else {
-window.addEventListener('pageshow',()=>{if(!sessionStorage.getItem('niksar-demo'))location.replace('./index.html')});
+window.addEventListener('pageshow',()=>{if(!sessionStorage.getItem('niksar-demo')||JSON.stringify(profile)!==(sessionStorage.getItem('niksar-profile')||'null'))location.replace('./index.html')});
 const $=q=>document.querySelector(q), dlg=$('dialog');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ico=n=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+glyphs[n]+'</svg>';
@@ -37,21 +37,31 @@ function seed(){
  cash:[{id:1,date:date(),name:'Доставка',kind:'Расход',total:1200}],bank:[{id:1,date:date(1),name:'Оплата аренды',kind:'Расход',total:18000}],
  feedback:[{id:1,date:date(),name:'Добавить фильтр по бренду',type:'Предложение'}],log:[{id:1,date:date(),name:'Создан демонстрационный магазин',user:'Хамзат'}]};
 }
-const key='niksar-v3';let db=JSON.parse(localStorage.getItem(key)||'null')||seed();
+const profile=JSON.parse(sessionStorage.getItem('niksar-profile')||'null');
+const key=profile?'niksar-demo-employee-'+profile.uid:'niksar-v3';let db=JSON.parse(localStorage.getItem(key)||'null')||seed();
 const find=(k,id)=>db[k].find(o=>o.id===Number(id)),nameOf=(k,id)=>find(k,id)?.name||'—',next=k=>Math.max(0,...db[k].map(o=>o.id))+1;
+function applyProfile(){
+ if(!profile)return db.team.find(m=>m.id===1);
+ db.role=profile.role;
+ db.store=profile.store;
+ let self=db.team.find(m=>m.uid===profile.uid);
+ if(!self)self=add('team',{});
+ Object.assign(self,profile);return self
+}
+let current=applyProfile();
 let fromDate='',toDate='',sellerFilter='',page='home',period=7,filter='',query='',sort=-1,dir=1,offset=0,rows=[],columns=[],visible=[],cart=[],timer;
 function toast(t){$('#toast').textContent=t;$('#toast').className='show';clearTimeout(timer);timer=setTimeout(()=>$('#toast').className='',3000)}
 function persist(msg){
- db.log.unshift({id:next('log'),date:date(),name:msg,user:'Хамзат · '+db.role});
+ db.log.unshift({id:next('log'),date:date(),name:msg,user:current.name+' · '+db.role});
  try{localStorage.setItem(key,JSON.stringify(db))}catch{toast('Не удалось сохранить данные в браузере');return}
  dlg.close();draw();toast(msg)
 }
 const done=o=>o.status===statuses[0],profit=o=>o.total-sum(o.items,i=>i.cost*i.qty);
 const balance=id=>sum(db.orders.filter(o=>done(o)&&o.client===id&&o.payment===pay[3]),o=>o.total)-sum(db.cash.filter(o=>o.client===id),o=>o.total);
 const stock=p=>p.a+p.b,low=()=>db.products.filter(p=>stock(p)<=db.limit);
-function can(k){return db.role==='Администратор'||(db.role==='Продавец'?['sales','orders','clients','feedback']:['products','moves','supply','cats','vendors','feedback']).includes(k)}
+function can(k){if(profile&&k==='team')return false;return db.role==='Администратор'||(db.role==='Продавец'?['sales','orders','clients','feedback']:['products','moves','supply','cats','vendors','feedback']).includes(k)}
 function shell(){
- $('aside').innerHTML='<div class="brand"><svg viewBox="0 0 42 38"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</div><nav>'+Object.entries(sections).map(([k,[t,i]])=>({products:'<small>Склад</small>',cash:'<small>Финансы</small>',reports:'<small>Управление</small>'}[k]||'')+btn('nav:'+k,t,i,k===page?'active':'')).join('')+'</nav><button class="profile" data-a="nav:settings"><b class="avatar">Х</b><span>Хамзат<em>'+esc(db.role)+'</em></span>'+ico('chevron-right')+'</button>';
+ $('aside').innerHTML='<div class="brand"><svg viewBox="0 0 42 38"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</div><nav>'+Object.entries(sections).map(([k,[t,i]])=>({products:'<small>Склад</small>',cash:'<small>Финансы</small>',reports:'<small>Управление</small>'}[k]||'')+btn('nav:'+k,t,i,k===page?'active':'')).join('')+'</nav><button class="profile" data-a="nav:settings"><b class="avatar">' +esc(current.name.slice(0,1).toUpperCase())+'</b><span>'+esc(current.name)+'<em>'+esc(db.role)+'</em></span>'+ico('chevron-right')+'</button>';
  $('header').innerHTML=btn('menu','Меню','menu','icon burger')+'<button class="search" data-a="search">'+ico('search')+'Поиск по магазину<kbd>⌘ K</kbd></button><div class="spacer"></div><span class="demo">Демо</span>'+btn('alerts','Уведомления','bell','icon bell'+(low().length?' dot':''))+btn('nav:settings',db.store,'store','store')+btn('exit','Выйти','log-out','icon');
 }
 function navigate(k){page=k;fromDate=toDate=sellerFilter=filter=query='';sort=-1;offset=0;document.body.classList.remove('open');dlg.close();draw();window.scrollTo(0,0)}
@@ -114,7 +124,7 @@ function listing(){
  if(k==='cash')rows.push(...db.orders.filter(o=>done(o)&&o.payment===pay[1]).map(o=>row('orders',o,['Заказ № '+o.id,o.date,'Приход',rub(o.total)],'Приход')));
  if(k==='bank')rows.push(...db.orders.filter(o=>done(o)&&o.payment===pay[2]).map(o=>row('orders',o,['Заказ № '+o.id,o.date,'Приход',rub(o.total)],'Приход')));
  rows.sort((a,b)=>b.cells[1].localeCompare(a.cells[1]));break;
- case 'team':columns=['Имя','Роль'];rows=data.map(o=>row(k,o,[o.name,o.role],o.role));break;
+ case 'team':columns=['Имя','Логин','Роль','Вход'];rows=data.map(o=>row(k,o,[o.name,o.login||(o.id===1&&!profile?'khamzat':'—'),o.role,o.token?'Ссылка готова':o===current?'Ваш профиль':'—'],o.role));break;
  case 'log':columns=['Событие','Дата','Сотрудник'];rows=data.map(o=>row(k,o,[o.name,o.date,o.user]));break;
  case 'feedback':columns=['Сообщение','Дата','Тип'];rows=data.map(o=>row(k,o,[o.name,o.date,o.type],o.type));break
  }
@@ -147,15 +157,57 @@ function modal(title,html,submit,label='Сохранить'){
 function error(msg){$('.error').textContent=msg}
 function add(k,o){o.id=next(k);db[k].unshift(o);return o}
 const stockKey=w=>w===locations[0]?'a':'b';
+function inviteLink(member){
+ const url=new URL('./index.html',location.href);
+ url.hash='staff='+member.token;
+ return url.href
+}
+function editMember(id){
+ const member=find('team',id)||{};
+ const owner=member.id===1;
+ const fields=field('name','Имя сотрудника',member.name)+field('role','Роль',member.role||'Продавец',DemoAccess.roles);
+ if(owner){
+  modal('Профиль владельца',field('name','Имя',member.name)+'<p>Вход владельца остаётся прежним.</p>',a=>{
+   member.name=a.name;persist('Обновлён профиль владельца')
+  });return
+ }
+ const explanation=member.token?'Для новой ссылки заново укажите пароль. Старая ссылка продолжит работать со старыми данными.':'Откройте ссылку на устройстве сотрудника. У каждого браузера отдельные демоданные.';
+ modal(id?'Настроить вход':'Добавить сотрудника',fields+
+ '<label>Логин<input name="username" required maxlength="48" autocomplete="off" autocapitalize="off" value="'+esc(member.login)+'" placeholder="Например, seller01"></label>'+
+ '<label>Демопароль<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="От 8 символов"></label>'+
+ '<label>Повторите пароль<input name="repeat" type="password" autocomplete="new-password" required maxlength="128"></label>'+
+ '<em>Используйте отдельный тестовый пароль. '+explanation+'</em>',async a=>{
+  const form=$('dialog form'),submit=form.querySelector('button.primary');
+  const login=DemoAccess.normalize(a.username);
+  if(!/^[\p{L}\p{N}_.-]{2,48}$/u.test(login))return error('Логин от 2 символов. Допустимы буквы, цифры, точка, дефис и подчёркивание.');
+  if(login==='khamzat'||db.team.some(m=>m.id!==member.id&&m.login===login))return error('Логин уже занят');
+  const password=form.elements.password.value;
+  if(password!==form.elements.repeat.value)return error('Пароли не совпадают');
+  submit.disabled=true;submit.textContent='Создаём ссылку…';
+  try{
+   const uid=member.uid||crypto.randomUUID();
+   const token=await DemoAccess.create({uid,login,name:a.name,role:a.role,store:db.store},password);
+   if(!form.isConnected||!dlg.open)return;
+   const data={name:a.name,role:a.role,login,uid,token};
+   const saved=id?Object.assign(member,data):add('team',data);
+   clearClientFilters();
+   persist('Подготовлен вход · '+a.name);
+   if(!dlg.open)details('team',saved.id)
+  }catch{
+   if(form.isConnected){error('Не удалось создать ссылку. Проверьте, что сайт открыт по HTTPS.');submit.disabled=false;submit.textContent='Создать ссылку'}
+  }
+ },'Создать ссылку')
+}
 function edit(k,id){
  if(!can(k))return;
+ if(k==='team')return editMember(id);
  let o=id?find(k,id):k==='clients'?{name:$('#clientName')?.value.trim()||''}:{},html='',f=(n,t,type='text',extra='',def='')=>html+=field(n,t,o[n]??def,type,extra);
  if(['orders','sales'].includes(k))return checkout(k);
  if(['products','clients','cats','vendors','team','feedback','bank','cash'].includes(k))f('name',k==='clients'?'Имя клиента или название компании':k==='feedback'?'Сообщение':['cash','bank'].includes(k)?'Назначение':'Название или имя');
  if(k==='products'){f('sku','Артикул');f('cat','Категория',db.cats);f('price','Цена, ₽','number');f('cost','Себестоимость, ₽','number');if(!id){f('a','Основной склад','number','',0);f('b','Витрина','number','',0)}}
  if(k==='clients'){f('type','Тип клиента',types);f('discount','Скидка, %','number','',0);f('email','Электронная почта','email','optional');f('address','Адрес','text','optional')}
  if(['vendors','clients'].includes(k)){f('phone','Телефон','tel','optional');f('note','Комментарий','text','optional')}
- if(k==='team')f('role','Роль',['Администратор','Продавец','Кладовщик']);
+
  if(k==='feedback')f('type','Тип',['Предложение','Замечание']);
  if(['supply','moves'].includes(k)){f('product','Товар',db.products);f('qty','Количество','number','',1)}
  if(k==='supply'){f('vendor','Поставщик',db.vendors);f('wh','Склад',locations)}
@@ -223,7 +275,7 @@ function checkout(k){
   '<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label>'+
   '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
  modal(createNames[k],'<div class="checkout"><section>'+field('wh','Склад для добавления','',[...locations,'Оба склада'])+productFields+'<div id="cart"></div></section>'+
-  '<section>'+clientSelector()+field('seller','Продавец','',db.team)+field('payment','Оплата','',pay)+
+  '<section>'+clientSelector()+field('seller','Продавец',current.id,profile?[current]:db.team)+field('payment','Оплата','',pay)+
   (k==='orders'?field('status','Статус','В работе',statuses.slice(0,3)):'')+discountFields+'</section></div>',a=>{
   if(!cart.length)return error('Добавьте товар в заказ');
   const bill=calculateBill();
@@ -420,6 +472,10 @@ function details(k,id){
  if(debt>0&&can('cash'))actions+=btn('repay:'+id,'Принять оплату','','primary');
  html+='<h3>Заказы и платежи</h3>'+db.cash.filter(x=>x.client===o.id).map(x=>pair(x.date+' · погашение',rub(x.total))).join('')+db.orders.filter(x=>x.client===o.id).map(x=>btn('show:orders:'+x.id,'№ '+x.id+' · '+x.date+' · '+x.status+' · '+rub(x.total),'','result')).join('')
  }
+ if(k==='team'&&o.login)html+=pair('Логин',o.login);
+ if(k==='team'&&o.token&&can('team')){
+  html+='<div class="invite"><label>Персональная ссылка<input readonly id="invite" value="'+esc(inviteLink(o))+'"></label>'+btn('copyInvite','Скопировать ссылку','','primary')+'<p>Передайте сотруднику ссылку и логин. Пароль сообщите отдельно. Ссылка не синхронизирует данные и не может быть отозвана в демоверсии.</p></div>'
+ }
  if(o.codes)html+='<h3>Коды экземпляров</h3>'+chips(o.codes);
  if(k==='products'){
  html+='<h3>Свободные экземпляры</h3>';
@@ -430,6 +486,9 @@ function details(k,id){
  modal((titles[k]||sections[k][0])+' № '+id,'<div class="actions">'+actions+'</div>'+html)
 }
 function settings(){
+ if(profile){
+  $('#body').innerHTML='<article class="panel prefs"><h2>'+esc(current.name)+'</h2><p>'+esc(current.login)+' · '+esc(current.role)+'</p><p>Демоверсия. Данные этого профиля хранятся только в этом браузере. Для повторного входа используйте персональную ссылку.</p>'+btn('exit','Выйти','log-out','outline')+'</article>';return
+ }
  $('#body').innerHTML='<article class="panel prefs"><h2>Параметры демоверсии</h2><form>'+field('store','Магазин',db.store)+field('limit','Минимальный остаток, шт.',db.limit,'number')+field('role','Проверить интерфейс роли',db.role,['Администратор','Продавец','Кладовщик'])+'<p>Роль меняет доступность операций в макете. Настоящей защиты прав нет. Данные хранятся в этом браузере. Используйте вымышленные сведения.</p><button class="primary">Сохранить</button></form>'+btn('reset','Сбросить демоданные','undo-2','outline')+'</article>';
  $('#body form').onsubmit=e=>{e.preventDefault();let a=Object.fromEntries(new FormData(e.target));db.store=a.store.trim()||'Никсар';db.limit=+a.limit;db.role=a.role;persist('Обновлены настройки')}
 }
@@ -517,7 +576,13 @@ document.addEventListener('click',e=>{
  const [action,k,id]=target.dataset.a.split(':');
  switch(action){
  case 'menu':document.body.classList.toggle('open');break;
- case 'exit':sessionStorage.removeItem('niksar-demo');location.href='./index.html';break;
+ case 'copyInvite':{
+ const input=$('#invite');input.select();
+ navigator.clipboard.writeText(input.value).then(()=>target.textContent='Ссылка скопирована',()=>target.textContent='Скопируйте выделенную ссылку');break}
+ case 'exit':{
+ const ticket=sessionStorage.getItem('niksar-ticket');
+ for(const k of ['niksar-demo','niksar-profile','niksar-ticket'])sessionStorage.removeItem(k);
+ location.replace('./index.html'+(ticket?'#staff='+ticket:''));break}
  case 'nav':navigate(k);break;
  case 'close':dlg.close();break;
  case 'new':case 'edit':edit(k,id);break;
@@ -546,7 +611,7 @@ document.addEventListener('click',e=>{
  if(+a.total<=0||+a.total>balance(+k))return error('Проверьте сумму платежа');
  add('cash',{date:date(),name:'Погашение · '+nameOf('clients',k),client:+k,total:+a.total,kind:'Приход'});persist('Принята оплата · '+rub(+a.total))
  });break;
- case 'reset':modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();initializeUnits();persist('Демоданные восстановлены')},'Сбросить');break
+ case 'reset':modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();current=applyProfile();initializeUnits();persist('Демоданные восстановлены')},'Сбросить');break
  }
 });
 $('#shade').onclick=()=>document.body.classList.remove('open');

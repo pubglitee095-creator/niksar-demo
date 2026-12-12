@@ -62,8 +62,15 @@ h2{margin:0 0 12px}
 </main>
 <aside><canvas aria-hidden="true"></canvas><div><span><svg viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>Грозный</span><time></time></div></aside>
 <dialog><h2></h2><p></p><button class="primary">Понятно</button></dialog>
+<script src="access.js?v=1"></script>
 <script>
 const $=q=>document.querySelector(q), dialog=$('dialog'),pass=$('#pass'),login=$('#login'),remember=$('#remember');
+const staffMode=location.hash.startsWith('#staff=');
+const ticket=staffMode?location.hash.slice(7):'';
+if(staffMode){
+ $('h1').textContent='Вход сотрудника';
+ $('form p').textContent='Личная демоссылка. Введите выданные вам логин и пароль.';
+}
 function info(title,text){$('h2').textContent=title;$('dialog p').textContent=text;dialog.showModal()}
 $('dialog button').onclick=()=>dialog.close();
 $('#eye').onclick=e=>{
@@ -74,17 +81,32 @@ $('#eye').onclick=e=>{
 };
 $('#forgot').onclick=()=>info('Забыли пароль?','Для демодоступа обратитесь к владельцу макета.');
 $('#help').onclick=()=>info('Помощь со входом','Это макет. Используйте вымышленные данные. Если выбрать «Запомнить логин», на этом устройстве сохранится только логин.');
-try{login.value=localStorage.getItem('niksar-demo-login')||'';remember.checked=!!login.value}catch{}
-remember.onchange=()=>{if(!remember.checked)try{localStorage.removeItem('niksar-demo-login')}catch{}};
+const rememberKey=staffMode?'niksar-staff-login-'+ticket.slice(0,18):'niksar-demo-login';
+try{login.value=localStorage.getItem(rememberKey)||'';remember.checked=!!login.value}catch{}
+remember.onchange=()=>{if(!remember.checked)try{localStorage.removeItem(rememberKey)}catch{}};
 $('form').onsubmit=async e=>{
  e.preventDefault();
+ const button=$('form button.primary');
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+ if(staffMode){
+  const profile=await DemoAccess.open(ticket,login.value,pass.value);
+  sessionStorage.setItem('niksar-profile',JSON.stringify(profile));
+  sessionStorage.setItem('niksar-ticket',ticket);
+ }else{
  const input=new TextEncoder().encode(login.value.trim()+'|'+pass.value);
  const digest=await crypto.subtle.digest('SHA-256',input);
  const valid=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')==='8b1d429d8a14739a736fa6a7ec2dd03f2a8d9a72b702ae5f2c63f38b58e5ecc4';
  pass.value='';
  if(!valid)return info('Не удалось войти','Проверьте тестовый логин и пароль.');
- try{if(remember.checked)localStorage.setItem('niksar-demo-login',login.value.trim())}catch{}
- sessionStorage.setItem('niksar-demo','1');location.href='dashboard.html'
+ sessionStorage.removeItem('niksar-profile');
+ sessionStorage.removeItem('niksar-ticket');
+ }
+ try{if(remember.checked)localStorage.setItem(rememberKey,login.value.trim())}catch{}
+ sessionStorage.setItem('niksar-demo','1');location.href='dashboard.html?v=staff1'
+ }catch{info('Не удалось войти','Проверьте персональную ссылку, логин и пароль.')}
+ finally{button.disabled=false;pass.value=''}
 };
 function clock(){$('time').textContent=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})}
 clock();setInterval(clock,10000)
