@@ -163,3 +163,6 @@ dialog:has(.checkout){width:min(820px,96%)}
 .invite p{font-size:13px}
 .profile span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile .avatar{flex:none}
+.financeChoice:not([hidden]){display:flex;align-items:flex-start;gap:11px;padding:13px;border-radius:12px;background:#eff4ff;cursor:pointer}
+.financeChoice input{min-height:0;width:18px;height:18px;flex:none;margin:1px 0;accent-color:var(--blue)}
+.financeChoice em{margin-top:4px;line-height:1.5}

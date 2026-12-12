@@ -21,7 +21,7 @@ const DemoAccess=(()=>{
   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(16,28)},key,data.slice(28));
   const p=JSON.parse(new TextDecoder().decode(bytes));
   if(!roles.includes(p.role)||typeof p.name!=='string'||typeof p.store!=='string'||!/^([a-f0-9-]{36})$/.test(p.uid)||p.login!==normalize(login))throw Error();
-  return {uid:p.uid,login:p.login,name:p.name,role:p.role,store:p.store}
+  return {uid:p.uid,login:p.login,name:p.name,role:p.role,store:p.store,finance:p.finance===true}
  }
  return {normalize,create,open,roles}
 })();

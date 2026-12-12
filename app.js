@@ -59,13 +59,17 @@ function persist(msg){
 const done=o=>o.status===statuses[0],profit=o=>o.total-sum(o.items,i=>i.cost*i.qty);
 const balance=id=>sum(db.orders.filter(o=>done(o)&&o.client===id&&o.payment===pay[3]),o=>o.total)-sum(db.cash.filter(o=>o.client===id),o=>o.total);
 const stock=p=>p.a+p.b,low=()=>db.products.filter(p=>stock(p)<=db.limit);
-function can(k){if(profile&&k==='team')return false;return db.role==='Администратор'||(db.role==='Продавец'?['sales','orders','clients','feedback']:['products','moves','supply','cats','vendors','feedback']).includes(k)}
+// Demo visibility only. The public mock store is not a trusted data source.
+const financial=()=>db.role!=='Продавец'||profile?.finance===true;
+const allowed=k=>financial()||!['home','reports','cash','bank','debts','log'].includes(k);
+function can(k){if(!allowed(k))return false;if(profile&&k==='team')return false;return db.role==='Администратор'||(db.role==='Продавец'?['sales','orders','clients','feedback']:['products','moves','supply','cats','vendors','feedback']).includes(k)}
 function shell(){
- $('aside').innerHTML='<div class="brand"><svg viewBox="0 0 42 38"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</div><nav>'+Object.entries(sections).map(([k,[t,i]])=>({products:'<small>Склад</small>',cash:'<small>Финансы</small>',reports:'<small>Управление</small>'}[k]||'')+btn('nav:'+k,t,i,k===page?'active':'')).join('')+'</nav><button class="profile" data-a="nav:settings"><b class="avatar">' +esc(current.name.slice(0,1).toUpperCase())+'</b><span>'+esc(current.name)+'<em>'+esc(db.role)+'</em></span>'+ico('chevron-right')+'</button>';
+ $('aside').innerHTML='<div class="brand"><svg viewBox="0 0 42 38"><path fill="#315fea" d="M1 34 13 4h9L10 34zm19 0L32 4h9L29 34z"/><path fill="#143caa" d="M13 4h9l7 30h-9z"/></svg>Никсар</div><nav>'+Object.entries(sections).filter(([k])=>allowed(k)).map(([k,[t,i]])=>({products:'<small>Склад</small>',cash:'<small>Финансы</small>',reports:'<small>Управление</small>'}[k]||'')+btn('nav:'+k,t,i,k===page?'active':'')).join('')+'</nav><button class="profile" data-a="nav:settings"><b class="avatar">' +esc(current.name.slice(0,1).toUpperCase())+'</b><span>'+esc(current.name)+'<em>'+esc(db.role)+'</em></span>'+ico('chevron-right')+'</button>';
  $('header').innerHTML=btn('menu','Меню','menu','icon burger')+'<button class="search" data-a="search">'+ico('search')+'Поиск по магазину<kbd>⌘ K</kbd></button><div class="spacer"></div><span class="demo">Демо</span>'+btn('alerts','Уведомления','bell','icon bell'+(low().length?' dot':''))+btn('nav:settings',db.store,'store','store')+btn('exit','Выйти','log-out','icon');
 }
-function navigate(k){page=k;fromDate=toDate=sellerFilter=filter=query='';sort=-1;offset=0;document.body.classList.remove('open');dlg.close();draw();window.scrollTo(0,0)}
+function navigate(k){if(!allowed(k))return;page=k;fromDate=toDate=sellerFilter=filter=query='';sort=-1;offset=0;document.body.classList.remove('open');dlg.close();draw();window.scrollTo(0,0)}
 function draw(){
+ if(!allowed(page))page='sales';
  shell();document.title='Никсар · '+sections[page][0];
  let dash=['home','reports'].includes(page),k=dash?'sales':page;
  $('#view').innerHTML='<div class="heading"><h1>'+sections[page][0]+'</h1><div class="tools">'+(dash?'<label class="period">'+ico('calendar-days')+'<select aria-label="Период" id="period">'+[1,7,14,30].map(n=>'<option value="'+n+'" '+(n===period?'selected':'')+'>'+(n===1?'Сегодня':'Последние '+n+' дней')+'</option>').join('')+'</select></label>':'')+(can(k)&&titles[k]?k==='clients'?btn('new:clients','Подробная карточка','contact','outline'):btn('new:'+k,createNames[k],'plus','primary'):'')+'</div></div><div id="body"></div>';
@@ -78,6 +82,7 @@ function line(a,w,h,max,color,id,area=true){
 }
 const colors=['#3565ef','#12b69a','#935bea','#f69a41'];
 function dashboard(){
+ if(!financial())return;
  const days=Array.from({length:period*2},(_,i)=>date(period*2-i-1)),sets=days.map(d=>db.orders.filter(o=>o.date===d&&done(o))),curr=sets.slice(period).flat(),prev=sets.slice(0,period).flat();
  const metrics=[a=>sum(a,o=>o.total),a=>sum(a,profit),a=>a.length,a=>sum(a,o=>o.total)/(a.length||1)];
  let cards=['Выручка','Валовая прибыль','Продажи','Средний чек'].map((t,i)=>{
@@ -124,11 +129,24 @@ function listing(){
  if(k==='cash')rows.push(...db.orders.filter(o=>done(o)&&o.payment===pay[1]).map(o=>row('orders',o,['Заказ № '+o.id,o.date,'Приход',rub(o.total)],'Приход')));
  if(k==='bank')rows.push(...db.orders.filter(o=>done(o)&&o.payment===pay[2]).map(o=>row('orders',o,['Заказ № '+o.id,o.date,'Приход',rub(o.total)],'Приход')));
  rows.sort((a,b)=>b.cells[1].localeCompare(a.cells[1]));break;
- case 'team':columns=['Имя','Логин','Роль','Вход'];rows=data.map(o=>row(k,o,[o.name,o.login||(o.id===1&&!profile?'khamzat':'—'),o.role,o.token?'Ссылка готова':o===current?'Ваш профиль':'—'],o.role));break;
+ case 'team':
+ columns=['Имя','Логин','Роль','Вход'];
+ if(can('team'))columns.push('Цены и аналитика');
+ rows=data.map(o=>{
+  const cells=[o.name,o.login||(o.id===1&&!profile?'khamzat':'—'),o.role,o.token?'Ссылка готова':o===current?'Ваш профиль':'—'];
+  if(can('team'))cells.push(o.role!=='Продавец'||o.finance===true?'Доступны':'Скрыты');
+  return row(k,o,cells,o.role)
+ });break;
  case 'log':columns=['Событие','Дата','Сотрудник'];rows=data.map(o=>row(k,o,[o.name,o.date,o.user]));break;
  case 'feedback':columns=['Сообщение','Дата','Тип'];rows=data.map(o=>row(k,o,[o.name,o.date,o.type],o.type));break
  }
- $('#body').innerHTML='<article class="panel"><div class="bar"><input id="query" placeholder="Поиск по таблице" aria-label="Поиск по таблице" value="'+esc(query)+'">'+(opts.length?'<select id="filter" aria-label="Фильтр"><option value="">Все</option>'+options(opts,filter)+'</select>':'')+(['orders','sales','cash','bank','supply','moves'].includes(k)?'<label>С <input type="date" id="fromDate" value="'+fromDate+'"></label><label>По <input type="date" id="toDate" value="'+toDate+'"></label>':'')+(['orders','sales'].includes(k)?'<select id="sellerFilter" aria-label="Продавец"><option value="">Все продавцы</option>'+options(db.team,sellerFilter)+'</select>':'')+btn('export','Скачать CSV','download','outline')+'</div><div id="grid"></div></article>';
+ if(!financial()){
+  const hidden=new Set(['Цена','Сумма','Скидка','Долг','Поставки']);
+  const keep=(_,i)=>!hidden.has(columns[i]);
+  for(const r of rows)r.cells=r.cells.filter(keep);
+  columns=columns.filter(keep)
+ }
+ $('#body').innerHTML='<article class="panel"><div class="bar"><input id="query" placeholder="Поиск по таблице" aria-label="Поиск по таблице" value="'+esc(query)+'">'+(opts.length?'<select id="filter" aria-label="Фильтр"><option value="">Все</option>'+options(opts,filter)+'</select>':'')+(['orders','sales','cash','bank','supply','moves'].includes(k)?'<label>С <input type="date" id="fromDate" value="'+fromDate+'"></label><label>По <input type="date" id="toDate" value="'+toDate+'"></label>':'')+(['orders','sales'].includes(k)?'<select id="sellerFilter" aria-label="Продавец"><option value="">Все продавцы</option>'+options(db.team,sellerFilter)+'</select>':'')+(financial()?btn('export','Скачать CSV','download','outline'):'')+'</div><div id="grid"></div></article>';
  if($('#fromDate')){
  $('#fromDate').onchange=e=>{fromDate=e.target.value;offset=0;grid()};
  $('#toDate').onchange=e=>{toDate=e.target.value;offset=0;grid()};
@@ -142,8 +160,8 @@ function grid(){
  visible=rows.filter(r=>(!fromDate||r.cells[1]>=fromDate)&&(!toDate||r.cells[1]<=toDate)&&(!sellerFilter||find('orders',r.id)?.seller===+sellerFilter)&&(!filter||(r.group?r.group===filter:r.cells.includes(filter)))&&(r.cells.join(' ')+' '+(r.codes||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase()));
  if(sort>=0)visible.sort((a,b)=>{let x=a.cells[sort],y=b.cells[sort];return dir*(String(x).endsWith('₽')?num(x)-num(y):String(x).localeCompare(String(y),'ru',{numeric:true}))});
  if(offset>=visible.length)offset=0;
- let foot=['home','reports'].includes(page)?'':'<div class="bar foot">Записей '+visible.length+' '+(['sales','orders','debts','cash','bank','supply'].includes(page)?' · '+rub(sum(visible,r=>(r.tag==='Расход'?-1:1)*num(r.cells[columns.indexOf(page==='debts'?'Долг':'Сумма')]))):'')+'<div class="spacer"></div>'+(offset?btn('prev','Назад'):'')+(visible.length>12?(offset/12+1)+' / '+Math.ceil(visible.length/12):'')+(visible.length>offset+12?btn('next','Далее'):'')+'</div>';
- $('#grid').innerHTML='<div class="scroll"><table><thead><tr>'+columns.map((t,i)=>'<th>'+btn('sort:'+i,t+(sort===i?(dir===1?' ↑':' ↓'):''))+'</th>').join('')+'<th></th></tr></thead><tbody>'+visible.slice(offset,offset+12).map(r=>'<tr data-a="show:'+r.k+':'+r.id+'">'+r.cells.map((v,i)=>'<td>'+(r.tag&&v===r.tag?badge(v):/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):esc(v))+'</td>').join('')+'<td><div class="rowActions">'+(page==='sales'?btn('xlsx:'+r.id,'Excel','download','link'):'')+btn('show:'+r.k+':'+r.id,'Подробнее','chevron-right','icon')+'</div></td></tr>').join('')+'</tbody></table></div>'+(visible.length?'':'<p class="empty">Ничего не найдено</p>')+foot
+ let foot=['home','reports'].includes(page)?'':'<div class="bar foot">Записей '+visible.length+' '+(financial()&&['sales','orders','debts','cash','bank','supply'].includes(page)?' · '+rub(sum(visible,r=>(r.tag==='Расход'?-1:1)*num(r.cells[columns.indexOf(page==='debts'?'Долг':'Сумма')]))):'')+'<div class="spacer"></div>'+(offset?btn('prev','Назад'):'')+(visible.length>12?(offset/12+1)+' / '+Math.ceil(visible.length/12):'')+(visible.length>offset+12?btn('next','Далее'):'')+'</div>';
+ $('#grid').innerHTML='<div class="scroll"><table><thead><tr>'+columns.map((t,i)=>'<th>'+btn('sort:'+i,t+(sort===i?(dir===1?' ↑':' ↓'):''))+'</th>').join('')+'<th></th></tr></thead><tbody>'+visible.slice(offset,offset+12).map(r=>'<tr data-a="show:'+r.k+':'+r.id+'">'+r.cells.map((v,i)=>'<td>'+(r.tag&&v===r.tag?badge(v):/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):esc(v))+'</td>').join('')+'<td><div class="rowActions">'+(financial()&&page==='sales'?btn('xlsx:'+r.id,'Excel','download','link'):'')+btn('show:'+r.k+':'+r.id,'Подробнее','chevron-right','icon')+'</div></td></tr>').join('')+'</tbody></table></div>'+(visible.length?'':'<p class="empty">Ничего не найдено</p>')+foot
 }
 function options(arr,v){return arr.map(x=>{let id=x.id??x;return '<option value="'+esc(id)+'" '+(String(id)===String(v)?'selected':'')+'>'+esc(x.name??x)+'</option>'}).join('')}
 function field(n,t,v='',type='text',extra=''){
@@ -158,7 +176,7 @@ function error(msg){$('.error').textContent=msg}
 function add(k,o){o.id=next(k);db[k].unshift(o);return o}
 const stockKey=w=>w===locations[0]?'a':'b';
 function inviteLink(member){
- const url=new URL('./index.html',location.href);
+ const url=new URL('./index.html?v=rights1',location.href);
  url.hash='staff='+member.token;
  return url.href
 }
@@ -173,6 +191,7 @@ function editMember(id){
  }
  const explanation=member.token?'Для новой ссылки заново укажите пароль. Старая ссылка продолжит работать со старыми данными.':'Откройте ссылку на устройстве сотрудника. У каждого браузера отдельные демоданные.';
  modal(id?'Настроить вход':'Добавить сотрудника',fields+
+ '<label class="financeChoice"><input name="finance" type="checkbox" '+(member.finance===true?'checked':'')+'><span>Показывать цены и аналитику<em>Включает суммы продаж, прибыль, кассу, долги и выгрузки.</em></span></label>'+
  '<label>Логин<input name="username" required maxlength="48" autocomplete="off" autocapitalize="off" value="'+esc(member.login)+'" placeholder="Например, seller01"></label>'+
  '<label>Демопароль<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="От 8 символов"></label>'+
  '<label>Повторите пароль<input name="repeat" type="password" autocomplete="new-password" required maxlength="128"></label>'+
@@ -186,9 +205,10 @@ function editMember(id){
   submit.disabled=true;submit.textContent='Создаём ссылку…';
   try{
    const uid=member.uid||crypto.randomUUID();
-   const token=await DemoAccess.create({uid,login,name:a.name,role:a.role,store:db.store},password);
+   const finance=a.role==='Продавец'&&a.finance==='on';
+   const token=await DemoAccess.create({uid,login,name:a.name,role:a.role,store:db.store,finance},password);
    if(!form.isConnected||!dlg.open)return;
-   const data={name:a.name,role:a.role,login,uid,token};
+   const data={name:a.name,role:a.role,login,uid,token,finance};
    const saved=id?Object.assign(member,data):add('team',data);
    clearClientFilters();
    persist('Подготовлен вход · '+a.name);
@@ -196,7 +216,10 @@ function editMember(id){
   }catch{
    if(form.isConnected){error('Не удалось создать ссылку. Проверьте, что сайт открыт по HTTPS.');submit.disabled=false;submit.textContent='Создать ссылку'}
   }
- },'Создать ссылку')
+ },'Создать ссылку');
+ const role=$('dialog [name=role]'),choice=$('.financeChoice');
+ role.onchange=()=>{choice.hidden=role.value!=='Продавец';choice.querySelector('input').disabled=choice.hidden};
+ role.onchange()
 }
 function edit(k,id){
  if(!can(k))return;
@@ -205,7 +228,7 @@ function edit(k,id){
  if(['orders','sales'].includes(k))return checkout(k);
  if(['products','clients','cats','vendors','team','feedback','bank','cash'].includes(k))f('name',k==='clients'?'Имя клиента или название компании':k==='feedback'?'Сообщение':['cash','bank'].includes(k)?'Назначение':'Название или имя');
  if(k==='products'){f('sku','Артикул');f('cat','Категория',db.cats);f('price','Цена, ₽','number');f('cost','Себестоимость, ₽','number');if(!id){f('a','Основной склад','number','',0);f('b','Витрина','number','',0)}}
- if(k==='clients'){f('type','Тип клиента',types);f('discount','Скидка, %','number','',0);f('email','Электронная почта','email','optional');f('address','Адрес','text','optional')}
+ if(k==='clients'){f('type','Тип клиента',types);if(financial())f('discount','Скидка, %','number','',0);f('email','Электронная почта','email','optional');f('address','Адрес','text','optional')}
  if(['vendors','clients'].includes(k)){f('phone','Телефон','tel','optional');f('note','Комментарий','text','optional')}
 
  if(k==='feedback')f('type','Тип',['Предложение','Замечание']);
@@ -215,6 +238,7 @@ function edit(k,id){
  if(['cash','bank'].includes(k)){f('kind','Тип',['Приход','Расход']);f('total','Сумма, ₽','number')}
  modal(id?'Редактирование':createNames[k],html+(k==='moves'?'<p>Перемещение между основным складом и витриной.</p>':''),a=>{
  for(let n of ['product','vendor','qty','cat','price','cost','a','b','discount','total'])if(n in a)a[n]=+a[n];
+ if(k==='clients'&&!financial())a.discount=o.discount||0;
  if(a.discount>100||a.qty===0||a.total===0||a.price===0)return error('Проверьте значения. Скидка до 100%, сумма и количество больше нуля.');
  if(k==='products'&&db.products.some(p=>p.id!==o.id&&p.sku.toLowerCase()===a.sku.toLowerCase()))return error('Этот артикул уже занят');
  if(k==='cats'&&db.cats.some(c=>c.id!==o.id&&c.name.toLowerCase()===a.name.toLowerCase()))return error('Категория уже существует');
@@ -237,7 +261,7 @@ function clearClientFilters(){
  query=filter='';sort=-1;offset=0
 }
 function clientEntry(){
- $('#body').insertAdjacentHTML('afterbegin','<article class="entry"><form id="quickClient"><label>Имя клиента<input id="clientName" required maxlength="120" placeholder="Введите имя или название компании" autocomplete="off"></label><button class="primary">'+ico('plus')+'Добавить клиента</button></form><em>Достаточно имени. Телефон и скидку можно указать в карточке. В демоверсии используйте вымышленные данные.</em></article>');
+ $('#body').insertAdjacentHTML('afterbegin','<article class="entry"><form id="quickClient"><label>Имя клиента<input id="clientName" required maxlength="120" placeholder="Введите имя или название компании" autocomplete="off"></label><button class="primary">'+ico('plus')+'Добавить клиента</button></form><em>Достаточно имени. Контакты можно указать в карточке. В демоверсии используйте вымышленные данные.</em></article>');
  const input=$('#clientName');
  input.oninput=()=>input.setCustomValidity('');
  $('#quickClient').onsubmit=e=>{
@@ -270,7 +294,7 @@ function checkout(k){
  cart=[];
  const productFields='<label>Поиск по артикулу или названию<input type="search" id="skuSearch" placeholder="Например, NK-1050" autocomplete="off"></label>'+
   '<label>Товар<select name="product"></select></label>'+picker()+btn('cart','Добавить','plus','outline');
- const discountFields='<div class="discountRow"><label>Скидка на чек<input type="number" id="discount" min="0" step="1" placeholder="0" inputmode="decimal"></label>'+
+ const discountFields=!financial()?'<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label><em id="pieces"></em>':'<div class="discountRow"><label>Скидка на чек<input type="number" id="discount" min="0" step="1" placeholder="0" inputmode="decimal"></label>'+
   '<label>Единица<select id="discountType"><option>₽</option><option>%</option></select></label></div>'+
   '<label>Комментарий<textarea name="comment" rows="2" maxlength="500" placeholder="Необязательно"></textarea></label>'+
   '<div class="summary" aria-live="polite"><div id="amounts"></div><strong id="total"></strong></div>';
@@ -291,7 +315,7 @@ function checkout(k){
   const q=search.value.trim().toLowerCase();
   const matches=db.products.filter(p=>(p.sku+' '+p.name).toLowerCase().includes(q));
   const exact=matches.find(p=>p.sku.toLowerCase()===q);
-  select.innerHTML=options(matches.map(p=>({id:p.id,name:p.sku+' · '+p.name+' · '+rub(p.price)})),exact?.id)||'<option value="">Ничего не найдено</option>';
+  select.innerHTML=options(matches.map(p=>({id:p.id,name:p.sku+' · '+p.name+(financial()?' · '+rub(p.price):'')})),exact?.id)||'<option value="">Ничего не найдено</option>';
   select.disabled=!matches.length;
   $('dialog [data-a=cart]').disabled=select.disabled;
   refreshPicker()
@@ -302,15 +326,19 @@ function checkout(k){
  search.oninput();bindPicker();
  if(k==='orders')$('#cart').insertAdjacentHTML('afterend','<em>Чтобы закрепить коды, выберите «Резерв». Для заказа «В работе» коды назначаются при завершении.</em>');
  $('dialog [name=client]').onchange=renderCart;bindClientSelector();
- $('#discount').oninput=calculateBill;
- $('#discountType').onchange=()=>{ $('#discount').step=$('#discountType').value==='%'?'0.01':'1';calculateBill() };
+ if(financial())$('#discount').oninput=calculateBill;
+ if(financial())$('#discountType').onchange=()=>{ $('#discount').step=$('#discountType').value==='%'?'0.01':'1';calculateBill() };
  renderCart()
 }
 function calculateBill(){
- const input=$('#discount'),unit=$('#discountType').value,value=Number(input.value);
+ const input=$('#discount'),unit=$('#discountType')?.value||'₽',value=Number(input?.value||0);
  const gross=sum(cart,i=>find('products',i.product).price*i.qty);
  const subtotal=sum(cart,i=>i.qty*i.price);
  const clientDiscount=gross-subtotal;
+ if(!financial()){
+  $('#pieces').textContent='Товаров в чеке · '+sum(cart,i=>i.qty)+' шт.';
+  return {total:subtotal,discount:0,clientDiscount}
+ }
  const discount=unit==='%'?Math.round(subtotal*Math.round(value*100)/10000):value;
  input.max=unit==='%'?100:subtotal;
  const invalid=!input.validity.valid;
@@ -340,7 +368,7 @@ function calculateBill(){
 }
 function renderCart(){
  const select=$('dialog [name=client]');let client=select.disabled?null:find('clients',select.value);
- $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(i.wh)+' · '+esc(p.sku)+' · '+rub(i.price)+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id+':'+locations.indexOf(i.wh),'−')+i.qty+btn('more:'+p.id+':'+locations.indexOf(i.wh),'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
+ $('#cart').innerHTML=cart.map(i=>{let p=find('products',i.product);i.price=Math.round(p.price*(1-(client?.discount||0)/100));return '<div class="inline"><span>'+esc(p.name)+'<em>'+esc(i.wh)+' · '+esc(p.sku)+(financial()?' · '+rub(i.price):'')+' · '+i.codes.join(', ')+'</em></span>'+btn('minus:'+p.id+':'+locations.indexOf(i.wh),'−')+i.qty+btn('more:'+p.id+':'+locations.indexOf(i.wh),'+')+'</div>'}).join('')||'<em>Выберите товар и нажмите «Добавить»</em>';
  calculateBill()
 }
 // Each physical copy has one immutable number. Only available copies live in bins.
@@ -453,25 +481,31 @@ function changeStock(o,sign){
  return true
 }
 function details(k,id){
+ if(!allowed(k))return;
  const o=find(k,id),pair=(a,b)=>'<div class="pair"><em>'+esc(a)+'</em><b>'+esc(b)+'</b></div>';
  let html='',actions='';
  if(k==='orders'){
- html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair((i.name||nameOf('products',i.product))+' · '+(i.wh||o.wh)+' × '+i.qty,rub(i.price*i.qty))+chips(i.codes||[])).join('')+(o.clientDiscount?pair('Скидка клиента (учтена в ценах)',rub(o.clientDiscount)):'')+
- (o.discount?pair('Скидка на чек'+(o.discountUnit==='%'?' · '+o.discountValue+'%':''),rub(-o.discount)):'')+
- pair('Итого',rub(o.total))+(o.comment?'<div class="comment"><em>Комментарий</em>'+esc(o.comment)+'</div>':'');
+ html=pair('Клиент',nameOf('clients',o.client))+pair('Продавец',nameOf('team',o.seller))+pair('Дата',o.date)+pair('Статус',o.status)+pair('Склад',o.wh)+pair('Оплата',o.payment)+o.items.map(i=>pair((i.name||nameOf('products',i.product))+' · '+(i.wh||o.wh)+' × '+i.qty,financial()?rub(i.price*i.qty):'')+chips(i.codes||[])).join('')+(financial()&&o.clientDiscount?pair('Скидка клиента (учтена в ценах)',rub(o.clientDiscount)):'')+
+ (financial()&&o.discount?pair('Скидка на чек'+(o.discountUnit==='%'?' · '+o.discountValue+'%':''),rub(-o.discount)):'')+
+ (financial()?pair('Итого',rub(o.total)):'')+(o.comment?'<div class="comment"><em>Комментарий</em>'+esc(o.comment)+'</div>':'');
  if(can(k)&&!done(o)&&o.status!==statuses[3])actions=btn('complete:'+id,'Завершить','check','primary')+btn('cancel:'+id,'Отменить заказ','','outline');
- if(done(o))actions+=btn('xlsx:'+o.id,'Скачать Excel','download','outline');
- actions+=btn('print','Печать','printer','outline')
+ if(financial()&&done(o))actions+=btn('xlsx:'+o.id,'Скачать Excel','download','outline');
+ if(financial())actions+=btn('print','Печать','printer','outline')
  }else{
  const fields={name:'Название',type:'Тип',sku:'Артикул',price:'Цена',cost:'Себестоимость',a:'Основной',b:'Витрина',date:'Дата',role:'Роль',note:'Комментарий',discount:'Скидка, %',address:'Адрес',phone:'Телефон',email:'Почта',total:'Сумма',kind:'Тип',qty:'Количество',from:'Откуда',to:'Куда',wh:'Склад',user:'Сотрудник'};
+ if(!financial())for(const key of ['price','cost','total','discount'])delete fields[key];
  for(let [key,t] of Object.entries(fields))if(o[key]!==undefined&&o[key]!=='')html+=pair(t,['total','price','cost'].includes(key)?rub(o[key]):o[key]);
  for(let [field,table] of Object.entries({vendor:'vendors',product:'products',cat:'cats',client:'clients'}))if(o[field])html+=pair(titles[table],nameOf(table,o[field]));
  if(can(k)&&['products','clients','team','cats','vendors'].includes(k))actions=btn('edit:'+k+':'+id,'Изменить','pencil','outline');
- if(k==='clients'){
+ if(k==='clients'&&!financial()){
+ html+='<h3>Заказы</h3>'+db.orders.filter(x=>x.client===o.id).map(x=>btn('show:orders:'+x.id,'№ '+x.id+' · '+x.date+' · '+x.status,'','result')).join('')
+ }
+ if(k==='clients'&&financial()){
  let debt=balance(o.id);html+=pair('Задолженность',rub(debt));
  if(debt>0&&can('cash'))actions+=btn('repay:'+id,'Принять оплату','','primary');
  html+='<h3>Заказы и платежи</h3>'+db.cash.filter(x=>x.client===o.id).map(x=>pair(x.date+' · погашение',rub(x.total))).join('')+db.orders.filter(x=>x.client===o.id).map(x=>btn('show:orders:'+x.id,'№ '+x.id+' · '+x.date+' · '+x.status+' · '+rub(x.total),'','result')).join('')
  }
+ if(k==='team'&&o.role==='Продавец'&&can('team'))html+=pair('Цены и аналитика',o.finance?'Доступны':'Скрыты');
  if(k==='team'&&o.login)html+=pair('Логин',o.login);
  if(k==='team'&&o.token&&can('team')){
   html+='<div class="invite"><label>Персональная ссылка<input readonly id="invite" value="'+esc(inviteLink(o))+'"></label>'+btn('copyInvite','Скопировать ссылку','','primary')+'<p>Передайте сотруднику ссылку и логин. Пароль сообщите отдельно. Ссылка не синхронизирует данные и не может быть отозвана в демоверсии.</p></div>'
@@ -497,17 +531,17 @@ function search(){
  const box=$('#global');box.focus();
  box.oninput=()=>{
  let q=box.value.trim().toLowerCase(),out=[];
- for(let [k,[t,i]] of Object.entries(sections))if(t.toLowerCase().includes(q))out.push(btn('nav:'+k,t,i,'result'));
+ for(let [k,[t,i]] of Object.entries(sections))if(allowed(k)&&t.toLowerCase().includes(q))out.push(btn('nav:'+k,t,i,'result'));
  if(/^\d+$/.test(q))for(const u of inventory().filter(x=>String(x.code).startsWith(q)).slice(0,12))out.push(btn('unit:'+u.code,u.code+' · '+u.p.name+' · '+u.state,'boxes','result'));
  if(q)for(let k of ['products','clients','vendors','team','orders'])for(let o of db[k]){
- let t=o.name||(nameOf('clients',o.client)+' · '+rub(o.total));
+ let t=o.name||(nameOf('clients',o.client)+(financial()?' · '+rub(o.total):''));
  if([o.id,t,o.sku,o.phone,o.email].join(' ').toLowerCase().includes(q))out.push(btn('show:'+k+':'+o.id,titles[k]+' № '+o.id+' · '+t,sections[k][1],'result'))
  }
  $('#matches').innerHTML=out.slice(0,40).join('')||'<p>Ничего не найдено</p>'
  };box.oninput()
 }
 async function exportSale(o,button){
- if(!done(o))return;
+ if(!financial()||!done(o))return;
  const original=button.innerHTML;
  button.disabled=true;button.textContent='Подготовка…';
  try{
@@ -568,6 +602,7 @@ async function exportSale(o,button){
  }finally{button.innerHTML=original;button.disabled=false}
 }
 function download(){
+ if(!financial())return;
  const csv=[columns,...visible.map(r=>r.cells)].map(r=>r.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n');
  let el=document.createElement('a');el.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));el.download=sections[page][0]+'.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),5000)
 }
@@ -594,7 +629,7 @@ document.addEventListener('click',e=>{
  const u=inventory().find(x=>x.code===+k);checkout('sales');
  $('dialog [name=wh]').value=u.wh;$('dialog [name=product]').value=u.p.id;adjustCart(u.p.id,1,u.code);break}
  case 'xlsx':exportSale(find('orders',k),target);break;
- case 'print':window.print();break;
+ case 'print':if(financial())window.print();break;
  case 'search':search();break;
  case 'export':download();break;
  case 'alerts':modal('Мало на складе',low().map(p=>btn('show:products:'+p.id,p.name+' · '+stock(p)+' шт.','circle-alert','result')).join('')||'<p>Запасов достаточно</p>');break;
@@ -602,16 +637,16 @@ document.addEventListener('click',e=>{
  case 'more':case 'minus':
  adjustCart(k,action==='minus'?-1:1,0,locations[+id]);break;
  case 'complete':case 'cancel':{
- let o=find('orders',k);modal('Заказ № '+k,'<p>'+(action==='cancel'?'Отменить заказ? Резерв вернётся на склад.':'Подтвердить продажу на '+rub(o.total)+'?')+'</p>',()=>{
+ let o=find('orders',k);modal('Заказ № '+k,'<p>'+(action==='cancel'?'Отменить заказ? Резерв вернётся на склад.':financial()?'Подтвердить продажу на '+rub(o.total)+'?':'Подтвердить продажу?')+'</p>',()=>{
  let old=o.status;changeStock(o,-1);o.status=action==='cancel'?statuses[3]:statuses[0];
  if(!changeStock(o,1)){if(old==='В работе')for(const i of o.items)delete i.codes;o.status=old;changeStock(o,1);return error('Недостаточно товара')}
  if(done(o))o.date=date();persist('Заказ № '+k+' · '+o.status)
  },'Подтвердить');break}
- case 'repay':modal('Погашение долга',field('total','Наличными, ₽',balance(+k),'number'),a=>{
+ case 'repay':if(!can('cash'))return;modal('Погашение долга',field('total','Наличными, ₽',balance(+k),'number'),a=>{
  if(+a.total<=0||+a.total>balance(+k))return error('Проверьте сумму платежа');
  add('cash',{date:date(),name:'Погашение · '+nameOf('clients',k),client:+k,total:+a.total,kind:'Приход'});persist('Принята оплата · '+rub(+a.total))
  });break;
- case 'reset':modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();current=applyProfile();initializeUnits();persist('Демоданные восстановлены')},'Сбросить');break
+ case 'reset':if(profile)return;modal('Сбросить демоданные?','<p>Локальные изменения магазина будут удалены. Вернутся исходные примеры.</p>',()=>{db=seed();current=applyProfile();initializeUnits();persist('Демоданные восстановлены')},'Сбросить');break
  }
 });
 $('#shade').onclick=()=>document.body.classList.remove('open');

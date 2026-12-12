@@ -62,7 +62,7 @@ h2{margin:0 0 12px}
 </main>
 <aside><canvas aria-hidden="true"></canvas><div><span><svg viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>Грозный</span><time></time></div></aside>
 <dialog><h2></h2><p></p><button class="primary">Понятно</button></dialog>
-<script src="access.js?v=1"></script>
+<script src="access.js?v=2"></script>
 <script>
 const $=q=>document.querySelector(q), dialog=$('dialog'),pass=$('#pass'),login=$('#login'),remember=$('#remember');
 const staffMode=location.hash.startsWith('#staff=');
@@ -104,7 +104,7 @@ $('form').onsubmit=async e=>{
  sessionStorage.removeItem('niksar-ticket');
  }
  try{if(remember.checked)localStorage.setItem(rememberKey,login.value.trim())}catch{}
- sessionStorage.setItem('niksar-demo','1');location.href='dashboard.html?v=staff1'
+ sessionStorage.setItem('niksar-demo','1');location.href='dashboard.html?v=rights1'
  }catch{info('Не удалось войти','Проверьте персональную ссылку, логин и пароль.')}
  finally{button.disabled=false;pass.value=''}
 };
